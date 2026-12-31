@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Bath,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Droplets,
   Flame,
   Gamepad2,
+  Menu,
   Moon,
   Refrigerator,
   Sofa,
@@ -47,6 +49,7 @@ export default function App() {
   const [fridgeOpen, setFridgeOpen] = useState(false);
   const [cookingOpen, setCookingOpen] = useState(false);
   const [minigameOpen, setMinigameOpen] = useState(false);
+  const [controlsOpen, setControlsOpen] = useState(true);
   const [growthModalStage, setGrowthModalStage] = useState<2 | 3 | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
@@ -357,7 +360,10 @@ export default function App() {
     const onMove = (e: PointerEvent) => {
       setDraggingFood((prev) => {
         if (!prev) return null;
-        const moved = prev.moved || Math.hypot(e.clientX - prev.startX, e.clientY - prev.startY) > 12;
+        const dx = e.clientX - prev.startX;
+        const dy = e.clientY - prev.startY;
+        // Let vertical finger swipes scroll the fridge freely; trigger drag only on clear horizontal/outward pull
+        const moved = prev.moved || (Math.abs(dx) > 16 && Math.abs(dx) > Math.abs(dy) * 1.15);
         return { ...prev, clientX: e.clientX, clientY: e.clientY, moved };
       });
     };
@@ -393,9 +399,9 @@ export default function App() {
   const growthRatio = getGrowthRatioForLevel(save.level, currentXp);
 
   return (
-    <main className="storybook-backdrop w-screen h-[100dvh] flex items-center justify-center overflow-hidden p-0 sm:p-2">
-      {/* Horizontal 16:9 responsive game stage */}
-      <div className="stage-frame relative overflow-hidden sm:rounded-[28px] shadow-[0_18px_48px_rgba(92,62,40,0.2)] border-0 sm:border-2 border-[#dfc8ab] bg-[#f8efe3]">
+    <main className="storybook-backdrop w-screen h-[100dvh] flex items-center justify-center overflow-hidden p-0 lg:p-2">
+      {/* Horizontal 16:9 responsive game stage (full-bleed edge-to-edge on landscape phones!) */}
+      <div className="stage-frame relative overflow-hidden lg:rounded-[28px] lg:shadow-[0_18px_48px_rgba(92,62,40,0.2)] border-0 lg:border-2 lg:border-[#dfc8ab] bg-[#f8efe3]">
         {/* Interactive Watercolor Canvas */}
         <PetCanvas
           ref={canvasRef}
@@ -437,22 +443,22 @@ export default function App() {
           <button
             type="button"
             onClick={() => switchRoom(ROOM_ORDER[currentRoomIdx - 1])}
-            className="watercolor-btn absolute left-1.5 sm:left-3.5 top-1/2 -translate-y-1/2 z-20 w-9 h-9 sm:w-11 sm:h-11 rounded-full flex items-center justify-center text-[#5a4232] cursor-pointer touch-none"
+            className="watercolor-btn absolute left-1 lg:left-3.5 top-1/2 -translate-y-1/2 z-20 w-7 h-7 sm:w-8 sm:h-8 lg:w-11 lg:h-11 rounded-full flex items-center justify-center text-[#5a4232] cursor-pointer touch-none"
             aria-label="Habitación anterior"
             title={ROOM_ORDER[currentRoomIdx - 1] === 'living' ? 'Sala' : 'Cocina'}
           >
-            <ChevronLeft className="w-5 h-5 sm:w-6 sm:h-6" strokeWidth={2.5} />
+            <ChevronLeft className="w-4 h-4 lg:w-6 lg:h-6" strokeWidth={2.5} />
           </button>
         )}
         {currentRoomIdx < ROOM_ORDER.length - 1 && (
           <button
             type="button"
             onClick={() => switchRoom(ROOM_ORDER[currentRoomIdx + 1])}
-            className="watercolor-btn absolute right-1.5 sm:right-3.5 top-1/2 -translate-y-1/2 z-20 w-9 h-9 sm:w-11 sm:h-11 rounded-full flex items-center justify-center text-[#5a4232] cursor-pointer touch-none"
+            className="watercolor-btn absolute right-1 lg:right-3.5 top-1/2 -translate-y-1/2 z-20 w-7 h-7 sm:w-8 sm:h-8 lg:w-11 lg:h-11 rounded-full flex items-center justify-center text-[#5a4232] cursor-pointer touch-none"
             aria-label="Siguiente habitación"
             title={ROOM_ORDER[currentRoomIdx + 1] === 'kitchen' ? 'Cocina' : 'Baño'}
           >
-            <ChevronRight className="w-5 h-5 sm:w-6 sm:h-6" strokeWidth={2.5} />
+            <ChevronRight className="w-4 h-4 lg:w-6 lg:h-6" strokeWidth={2.5} />
           </button>
         )}
 
@@ -490,169 +496,205 @@ export default function App() {
           aria-hidden="true"
         />
 
-        {/* Bottom Dock: Room Tabs + Quick Touch-Friendly Actions */}
-        <nav
-          className="absolute bottom-1 left-1 right-1 sm:bottom-3 sm:left-3 sm:right-3 z-20 flex items-center justify-between gap-1 sm:gap-2 overflow-x-auto no-scrollbar pointer-events-auto sm:pointer-events-none"
-          aria-label="Habitaciones y acciones"
-        >
-          {/* Room Tabs (Sala | Cocina | Baño) — always visible first on 16:9 mobile */}
-          <div className="watercolor-panel pointer-events-auto rounded-full p-0.5 sm:p-1 flex items-center gap-0.5 sm:gap-1 shrink-0">
-            <button
-              type="button"
-              onClick={() => switchRoom('living')}
-              className={`inline-flex items-center gap-0.5 sm:gap-1 px-1.5 sm:px-3.5 py-1 sm:py-2 rounded-full font-display font-semibold text-[8.5px] sm:text-sm whitespace-nowrap transition-all cursor-pointer touch-none ${
-                save.room === 'living'
-                  ? 'bg-[#e6987c] text-white shadow-xs'
-                  : 'text-[#6c503c] hover:bg-[#f4e6d3]'
-              }`}
-            >
-              <Sofa className="w-2.5 h-2.5 sm:w-4 sm:h-4" strokeWidth={2.2} />
-              Sala
-            </button>
-            <button
-              type="button"
-              onClick={() => switchRoom('kitchen')}
-              className={`inline-flex items-center gap-0.5 sm:gap-1 px-1.5 sm:px-3.5 py-1 sm:py-2 rounded-full font-display font-semibold text-[8.5px] sm:text-sm whitespace-nowrap transition-all cursor-pointer touch-none ${
-                save.room === 'kitchen'
-                  ? 'bg-[#7db79f] text-white shadow-xs'
-                  : 'text-[#6c503c] hover:bg-[#f4e6d3]'
-              }`}
-            >
-              <UtensilsCrossed className="w-2.5 h-2.5 sm:w-4 sm:h-4" strokeWidth={2.2} />
-              Cocina
-            </button>
-            <button
-              type="button"
-              onClick={() => switchRoom('bath')}
-              className={`inline-flex items-center gap-0.5 sm:gap-1 px-1.5 sm:px-3.5 py-1 sm:py-2 rounded-full font-display font-semibold text-[8.5px] sm:text-sm whitespace-nowrap transition-all cursor-pointer touch-none ${
-                save.room === 'bath'
-                  ? 'bg-[#73b8d4] text-white shadow-xs'
-                  : 'text-[#6c503c] hover:bg-[#f4e6d3]'
-              }`}
-            >
-              <Bath className="w-2.5 h-2.5 sm:w-4 sm:h-4" strokeWidth={2.2} />
-              Baño
-            </button>
-          </div>
-
-          {/* Minigame Launcher Button (Ratones) */}
+        {/* Bottom Dock: Slim & Collapsible so floor toys stay completely open! */}
+        {!controlsOpen ? (
           <button
             type="button"
             onClick={() => {
               soundEngine.unlock();
               soundEngine.playSoftClick();
-              soundEngine.setMusicMode('minigame');
-              setFridgeOpen(false);
-              setCookingOpen(false);
-              setMinigameOpen(true);
+              setControlsOpen(true);
             }}
-            className="pointer-events-auto inline-flex items-center gap-0.5 sm:gap-1 px-2 sm:px-3.5 py-1 sm:py-2 rounded-full font-display font-semibold text-[8.5px] sm:text-sm text-[#6b461f] bg-[#fbe3a6]/95 hover:bg-[#f7d887] border-[1.5px] border-[#d39c44]/40 shadow-[0_3px_10px_rgba(166,112,32,0.18)] active:scale-95 transition-all whitespace-nowrap shrink-0 cursor-pointer touch-none"
-            title="Minijuego: Atrapa Ratones"
+            style={{ left: 'max(0.375rem, env(safe-area-inset-left, 0px))' }}
+            className="watercolor-btn absolute bottom-1.5 lg:bottom-3 z-20 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full font-display font-semibold text-[10px] lg:text-sm text-[#5a4232] opacity-90 hover:opacity-100 cursor-pointer touch-none"
+            aria-label="Mostrar botones de control"
+            title="Mostrar menú"
           >
-            <Gamepad2 className="w-2.5 h-2.5 sm:w-4 sm:h-4 text-[#b8761f]" strokeWidth={2.3} />
-            Ratones
+            <Menu className="w-3.5 h-3.5 lg:w-4 lg:h-4 text-[#d88668]" strokeWidth={2.4} />
+            Menú
           </button>
+        ) : (
+          <nav
+            className="absolute bottom-1 left-1 right-1 lg:bottom-3 lg:left-3 lg:right-3 z-20 flex items-center justify-between gap-1 lg:gap-2 overflow-x-auto no-scrollbar pointer-events-auto lg:pointer-events-none"
+            style={{
+              paddingLeft: 'env(safe-area-inset-left, 0px)',
+              paddingRight: 'env(safe-area-inset-right, 0px)',
+            }}
+            aria-label="Habitaciones y acciones"
+          >
+            {/* Room Tabs (Sala | Cocina | Baño) — compact pill, always visible */}
+            <div className="watercolor-panel pointer-events-auto rounded-full p-0.5 lg:p-1 flex items-center gap-0.5 lg:gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => switchRoom('living')}
+                className={`inline-flex items-center gap-0.5 lg:gap-1 px-2 lg:px-3.5 py-1 lg:py-2 rounded-full font-display font-semibold text-[9.5px] sm:text-[10.5px] lg:text-sm whitespace-nowrap transition-all cursor-pointer touch-none ${
+                  save.room === 'living'
+                    ? 'bg-[#e6987c] text-white shadow-xs'
+                    : 'text-[#6c503c] hover:bg-[#f4e6d3]'
+                }`}
+              >
+                <Sofa className="w-3 h-3 lg:w-4 lg:h-4" strokeWidth={2.2} />
+                Sala
+              </button>
+              <button
+                type="button"
+                onClick={() => switchRoom('kitchen')}
+                className={`inline-flex items-center gap-0.5 lg:gap-1 px-2 lg:px-3.5 py-1 lg:py-2 rounded-full font-display font-semibold text-[9.5px] sm:text-[10.5px] lg:text-sm whitespace-nowrap transition-all cursor-pointer touch-none ${
+                  save.room === 'kitchen'
+                    ? 'bg-[#7db79f] text-white shadow-xs'
+                    : 'text-[#6c503c] hover:bg-[#f4e6d3]'
+                }`}
+              >
+                <UtensilsCrossed className="w-3 h-3 lg:w-4 lg:h-4" strokeWidth={2.2} />
+                Cocina
+              </button>
+              <button
+                type="button"
+                onClick={() => switchRoom('bath')}
+                className={`inline-flex items-center gap-0.5 lg:gap-1 px-2 lg:px-3.5 py-1 lg:py-2 rounded-full font-display font-semibold text-[9.5px] sm:text-[10.5px] lg:text-sm whitespace-nowrap transition-all cursor-pointer touch-none ${
+                  save.room === 'bath'
+                    ? 'bg-[#73b8d4] text-white shadow-xs'
+                    : 'text-[#6c503c] hover:bg-[#f4e6d3]'
+                }`}
+              >
+                <Bath className="w-3 h-3 lg:w-4 lg:h-4" strokeWidth={2.2} />
+                Baño
+              </button>
+            </div>
 
-          {/* Room-specific quick touch buttons (also works directly on canvas!) */}
-          <div className="pointer-events-auto flex items-center gap-1 sm:gap-1.5 shrink-0">
-            {save.room === 'living' ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => canvasRef.current?.playWithToy('yarn')}
-                  className="watercolor-btn inline-flex items-center gap-1 px-1.5 sm:px-3 py-1 sm:py-2 rounded-full font-display font-semibold text-[9.5px] sm:text-sm text-[#5a4232] whitespace-nowrap cursor-pointer touch-none"
-                >
-                  <Sparkles className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 text-[#d98d99]" strokeWidth={2.3} />
-                  Jugar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => canvasRef.current?.sendToSleep()}
-                  className="watercolor-btn inline-flex items-center gap-1 px-1.5 sm:px-3 py-1 sm:py-2 rounded-full font-display font-semibold text-[9.5px] sm:text-sm text-[#5a4232] whitespace-nowrap cursor-pointer touch-none"
-                >
-                  <Moon className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 text-[#6987a7]" strokeWidth={2.3} />
-                  Dormir
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    soundEngine.unlock();
-                    soundEngine.playTvToggle(!save.tvOn);
-                    handleToggleTv();
-                  }}
-                  className="watercolor-btn inline-flex items-center gap-1 px-1.5 sm:px-3 py-1 sm:py-2 rounded-full font-display font-semibold text-[9.5px] sm:text-sm text-[#5a4232] whitespace-nowrap cursor-pointer touch-none"
-                >
-                  <Tv className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 text-[#5b9cb8]" strokeWidth={2.3} />
-                  {save.tvOn ? 'TV' : 'Acuario'}
-                </button>
-              </>
-            ) : save.room === 'kitchen' ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    soundEngine.unlock();
-                    soundEngine.playSoftClick();
-                    setFridgeOpen(false);
-                    setCookingOpen(true);
-                  }}
-                  className="watercolor-btn inline-flex items-center gap-0.5 sm:gap-1 px-1.5 sm:px-3 py-1 sm:py-2 rounded-full font-display font-semibold text-[8.5px] sm:text-sm text-[#5a4232] whitespace-nowrap cursor-pointer touch-none"
-                >
-                  <Flame className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 text-[#df7c47]" strokeWidth={2.3} />
-                  Cocinar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    soundEngine.unlock();
-                    soundEngine.playSoftClick();
-                    setCookingOpen(false);
-                    setFridgeOpen((o) => !o);
-                  }}
-                  className="watercolor-btn inline-flex items-center gap-0.5 sm:gap-1 px-1.5 sm:px-3 py-1 sm:py-2 rounded-full font-display font-semibold text-[8.5px] sm:text-sm text-[#5a4232] whitespace-nowrap cursor-pointer touch-none"
-                >
-                  <Refrigerator className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 text-[#5c9b86]" strokeWidth={2.3} />
-                  Nevera
-                </button>
-                <button
-                  type="button"
-                  onClick={() => canvasRef.current?.washAndWater()}
-                  className="watercolor-btn inline-flex items-center gap-0.5 sm:gap-1 px-1.5 sm:px-3 py-1 sm:py-2 rounded-full font-display font-semibold text-[8.5px] sm:text-sm text-[#5a4232] whitespace-nowrap cursor-pointer touch-none"
-                >
-                  <Droplets className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 text-[#5aa5c4]" strokeWidth={2.3} />
-                  {save.bowlDirty ? 'Lavar' : 'Agua'}
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={() => canvasRef.current?.soapCat('sponge')}
-                  className="watercolor-btn inline-flex items-center gap-0.5 sm:gap-1 px-1.5 sm:px-3 py-1 sm:py-2 rounded-full font-display font-semibold text-[8.5px] sm:text-sm text-[#5a4232] whitespace-nowrap cursor-pointer touch-none"
-                >
-                  <Sparkles className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 text-[#d9a841]" strokeWidth={2.3} />
-                  Espuma
-                </button>
-                <button
-                  type="button"
-                  onClick={() => canvasRef.current?.rinseCat()}
-                  className="watercolor-btn inline-flex items-center gap-0.5 sm:gap-1 px-1.5 sm:px-3 py-1 sm:py-2 rounded-full font-display font-semibold text-[8.5px] sm:text-sm text-[#5a4232] whitespace-nowrap cursor-pointer touch-none"
-                >
-                  <Droplets className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 text-[#4d9fbf]" strokeWidth={2.3} />
-                  Bañar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => canvasRef.current?.dryCat('dryer')}
-                  className="watercolor-btn inline-flex items-center gap-0.5 sm:gap-1 px-1.5 sm:px-3 py-1 sm:py-2 rounded-full font-display font-semibold text-[8.5px] sm:text-sm text-[#5a4232] whitespace-nowrap cursor-pointer touch-none"
-                >
-                  <Wind className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 text-[#9a72b5]" strokeWidth={2.3} />
-                  Secar
-                </button>
-              </>
-            )}
-          </div>
-        </nav>
+            {/* Minigame Launcher Button (Ratones) */}
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.unlock();
+                soundEngine.playSoftClick();
+                soundEngine.setMusicMode('minigame');
+                setFridgeOpen(false);
+                setCookingOpen(false);
+                setMinigameOpen(true);
+              }}
+              className="pointer-events-auto inline-flex items-center gap-0.5 lg:gap-1 px-2 lg:px-3.5 py-1 lg:py-2 rounded-full font-display font-semibold text-[9.5px] sm:text-[10.5px] lg:text-sm text-[#6b461f] bg-[#fbe3a6]/95 hover:bg-[#f7d887] border-[1.5px] border-[#d39c44]/40 shadow-[0_3px_10px_rgba(166,112,32,0.18)] active:scale-95 transition-all whitespace-nowrap shrink-0 cursor-pointer touch-none"
+              title="Minijuego: Atrapa Ratones"
+            >
+              <Gamepad2 className="w-3 h-3 lg:w-4 lg:h-4 text-[#b8761f]" strokeWidth={2.3} />
+              Ratones
+            </button>
+
+            {/* Room-specific quick touch buttons + Hide Dock Toggle */}
+            <div className="pointer-events-auto flex items-center gap-1 lg:gap-1.5 shrink-0">
+              {save.room === 'living' ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => canvasRef.current?.playWithToy('yarn')}
+                    className="watercolor-btn inline-flex items-center gap-0.5 lg:gap-1 px-2 lg:px-3 py-1 lg:py-2 rounded-full font-display font-semibold text-[9.5px] sm:text-[10.5px] lg:text-sm text-[#5a4232] whitespace-nowrap cursor-pointer touch-none"
+                  >
+                    <Sparkles className="w-3 h-3 lg:w-3.5 lg:h-3.5 text-[#d98d99]" strokeWidth={2.3} />
+                    Jugar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => canvasRef.current?.sendToSleep()}
+                    className="watercolor-btn inline-flex items-center gap-0.5 lg:gap-1 px-2 lg:px-3 py-1 lg:py-2 rounded-full font-display font-semibold text-[9.5px] sm:text-[10.5px] lg:text-sm text-[#5a4232] whitespace-nowrap cursor-pointer touch-none"
+                  >
+                    <Moon className="w-3 h-3 lg:w-3.5 lg:h-3.5 text-[#6987a7]" strokeWidth={2.3} />
+                    Dormir
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.unlock();
+                      soundEngine.playTvToggle(!save.tvOn);
+                      handleToggleTv();
+                    }}
+                    className="watercolor-btn inline-flex items-center gap-0.5 lg:gap-1 px-2 lg:px-3 py-1 lg:py-2 rounded-full font-display font-semibold text-[9.5px] sm:text-[10.5px] lg:text-sm text-[#5a4232] whitespace-nowrap cursor-pointer touch-none"
+                  >
+                    <Tv className="w-3 h-3 lg:w-3.5 lg:h-3.5 text-[#5b9cb8]" strokeWidth={2.3} />
+                    {save.tvOn ? 'TV' : 'Acuario'}
+                  </button>
+                </>
+              ) : save.room === 'kitchen' ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.unlock();
+                      soundEngine.playSoftClick();
+                      setFridgeOpen(false);
+                      setCookingOpen(true);
+                    }}
+                    className="watercolor-btn inline-flex items-center gap-0.5 lg:gap-1 px-2 lg:px-3 py-1 lg:py-2 rounded-full font-display font-semibold text-[9.5px] sm:text-[10.5px] lg:text-sm text-[#5a4232] whitespace-nowrap cursor-pointer touch-none"
+                  >
+                    <Flame className="w-3 h-3 lg:w-3.5 lg:h-3.5 text-[#df7c47]" strokeWidth={2.3} />
+                    Cocinar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.unlock();
+                      soundEngine.playSoftClick();
+                      setCookingOpen(false);
+                      setFridgeOpen((o) => !o);
+                    }}
+                    className="watercolor-btn inline-flex items-center gap-0.5 lg:gap-1 px-2 lg:px-3 py-1 lg:py-2 rounded-full font-display font-semibold text-[9.5px] sm:text-[10.5px] lg:text-sm text-[#5a4232] whitespace-nowrap cursor-pointer touch-none"
+                  >
+                    <Refrigerator className="w-3 h-3 lg:w-3.5 lg:h-3.5 text-[#5c9b86]" strokeWidth={2.3} />
+                    Nevera
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => canvasRef.current?.washAndWater()}
+                    className="watercolor-btn inline-flex items-center gap-0.5 lg:gap-1 px-2 lg:px-3 py-1 lg:py-2 rounded-full font-display font-semibold text-[9.5px] sm:text-[10.5px] lg:text-sm text-[#5a4232] whitespace-nowrap cursor-pointer touch-none"
+                  >
+                    <Droplets className="w-3 h-3 lg:w-3.5 lg:h-3.5 text-[#5aa5c4]" strokeWidth={2.3} />
+                    {save.bowlDirty ? 'Lavar' : 'Agua'}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => canvasRef.current?.soapCat('sponge')}
+                    className="watercolor-btn inline-flex items-center gap-0.5 lg:gap-1 px-2 lg:px-3 py-1 lg:py-2 rounded-full font-display font-semibold text-[9.5px] sm:text-[10.5px] lg:text-sm text-[#5a4232] whitespace-nowrap cursor-pointer touch-none"
+                  >
+                    <Sparkles className="w-3 h-3 lg:w-3.5 lg:h-3.5 text-[#d9a841]" strokeWidth={2.3} />
+                    Espuma
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => canvasRef.current?.rinseCat()}
+                    className="watercolor-btn inline-flex items-center gap-0.5 lg:gap-1 px-2 lg:px-3 py-1 lg:py-2 rounded-full font-display font-semibold text-[9.5px] sm:text-[10.5px] lg:text-sm text-[#5a4232] whitespace-nowrap cursor-pointer touch-none"
+                  >
+                    <Droplets className="w-3 h-3 lg:w-3.5 lg:h-3.5 text-[#4d9fbf]" strokeWidth={2.3} />
+                    Bañar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => canvasRef.current?.dryCat('dryer')}
+                    className="watercolor-btn inline-flex items-center gap-0.5 lg:gap-1 px-2 lg:px-3 py-1 lg:py-2 rounded-full font-display font-semibold text-[9.5px] sm:text-[10.5px] lg:text-sm text-[#5a4232] whitespace-nowrap cursor-pointer touch-none"
+                  >
+                    <Wind className="w-3 h-3 lg:w-3.5 lg:h-3.5 text-[#9a72b5]" strokeWidth={2.3} />
+                    Secar
+                  </button>
+                </>
+              )}
+
+              {/* One-tap Hide button so user can clear the entire floor to play freely with toys */}
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playSoftClick();
+                  setControlsOpen(false);
+                }}
+                className="watercolor-btn w-6 h-6 lg:w-8 lg:h-8 rounded-full inline-flex items-center justify-center text-[#7d5e48] cursor-pointer touch-none shrink-0"
+                aria-label="Ocultar botones"
+                title="Ocultar botones"
+              >
+                <ChevronDown className="w-3.5 h-3.5 lg:w-4 lg:h-4" strokeWidth={2.5} />
+              </button>
+            </div>
+          </nav>
+        )}
 
         {/* Cozy Welcome Overlay (First Visit Only) */}
         {!save.hasSeenIntro && (

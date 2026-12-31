@@ -15,6 +15,10 @@
 }
 
 @layer base {
+  :root {
+    color-scheme: light only;
+  }
+
   html,
   body,
   #root {
@@ -25,6 +29,7 @@
     overflow: hidden;
     background-color: #f6ecde;
     color: #5a4232;
+    color-scheme: light only;
     font-family: var(--font-body);
     -webkit-font-smoothing: antialiased;
     -webkit-tap-highlight-color: transparent;
@@ -54,6 +59,18 @@
   max-height: 100dvh;
   aspect-ratio: 16 / 9;
   overflow: hidden;
+}
+
+/* Fill the entire landscape phone screen edge-to-edge (no letterbox bars or rounded corner clipping) */
+@media (orientation: landscape) and (max-height: 560px) {
+  .stage-frame {
+    width: 100vw;
+    height: 100dvh;
+    aspect-ratio: auto;
+    border-radius: 0 !important;
+    border-width: 0 !important;
+    box-shadow: none !important;
+  }
 }
 
 .watercolor-panel {
