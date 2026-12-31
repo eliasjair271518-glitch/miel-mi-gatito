@@ -1,0 +1,759 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Bath,
+  ChevronLeft,
+  ChevronRight,
+  Droplets,
+  Flame,
+  Gamepad2,
+  Moon,
+  Refrigerator,
+  Sofa,
+  Sparkles,
+  Tv,
+  UtensilsCrossed,
+  Wind,
+} from 'lucide-react';
+import { CookingModal, type CookingResult } from './components/CookingModal';
+import { FridgeDrawer } from './components/FridgeDrawer';
+import { GrowthModal } from './components/GrowthModal';
+import { MouseMinigameModal } from './components/MouseMinigameModal';
+import { PetCanvas, type PetCanvasHandle } from './components/PetCanvas';
+import { TopHud } from './components/TopHud';
+import { soundEngine } from './game/audio';
+import {
+  ASSETS,
+  DEFAULT_SAVE,
+  STAGE_ADOLESCENT_LEVEL,
+  STAGE_ADULT_LEVEL,
+  XP_REWARDS,
+  clamp,
+  getGrowthRatioForLevel,
+  getStageForLevel,
+  getXpNeededForLevel,
+  loadSaveData,
+  persistSaveData,
+  type FoodItem,
+  type PetSaveData,
+  type RoomId,
+} from './game/types';
+
+function saveCurrentXp(data: PetSaveData): number {
+  return typeof data.xp === 'number' ? data.xp : data.growthXp;
+}
+
+export default function App() {
+  const [save, setSave] = useState<PetSaveData>(() => loadSaveData());
+  const [fridgeOpen, setFridgeOpen] = useState(false);
+  const [cookingOpen, setCookingOpen] = useState(false);
+  const [minigameOpen, setMinigameOpen] = useState(false);
+  const [growthModalStage, setGrowthModalStage] = useState<2 | 3 | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const showToast = useCallback((msg: string, duration = 4200) => {
+    setToastMessage(msg);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMessage(null);
+      toastTimerRef.current = null;
+    }, duration);
+  }, []);
+  const [draggingFood, setDraggingFood] = useState<{
+    food: FoodItem;
+    clientX: number;
+    clientY: number;
+    startX: number;
+    startY: number;
+    moved: boolean;
+  } | null>(null);
+
+  const canvasRef = useRef<PetCanvasHandle | null>(null);
+  const bgmAudioRef = useRef<HTMLAudioElement | null>(null);
+  const justDraggedRef = useRef(false);
+
+  // Attach DOM <audio src="./assets/bg-music.mp3"> element & sync mute state
+  useEffect(() => {
+    soundEngine.attachBgmElement(bgmAudioRef.current);
+  }, []);
+
+  useEffect(() => {
+    soundEngine.setMuted(save.muted);
+  }, [save.muted]);
+
+  // Start background music on the very first touch/click anywhere (friendly for returning players)
+  useEffect(() => {
+    const startOnce = () => {
+      soundEngine.unlock();
+      window.removeEventListener('pointerdown', startOnce);
+    };
+    window.addEventListener('pointerdown', startOnce, { passive: true });
+    return () => window.removeEventListener('pointerdown', startOnce);
+  }, []);
+
+  // Persist progress automatically to localStorage whenever save state updates
+  useEffect(() => {
+    persistSaveData(save);
+  }, [save]);
+
+  // Gentle real-time stat decay while playing (paused during the mouse minigame)
+  useEffect(() => {
+    if (!save.hasSeenIntro || minigameOpen) return;
+    const interval = window.setInterval(() => {
+      setSave((prev) => ({
+        ...prev,
+        hunger: clamp(prev.hunger - 0.55),
+        happiness: clamp(prev.happiness - 0.4),
+        energy: clamp(prev.energy - 0.35),
+        cleanliness: clamp(prev.cleanliness - 0.28),
+      }));
+    }, 5000);
+    return () => window.clearInterval(interval);
+  }, [save.hasSeenIntro, minigameOpen]);
+
+  // Unified stat & growth update handler
+  const handleStatDelta = useCallback(
+    (delta: {
+      hunger?: number;
+      happiness?: number;
+      energy?: number;
+      cleanliness?: number;
+      growth?: number;
+      bowlWater?: number;
+      bowlDirty?: boolean;
+      incrementMeal?: boolean;
+      resetMeals?: boolean;
+    }) => {
+      setSave((prev) => {
+        const nextHunger = delta.hunger !== undefined ? clamp(prev.hunger + delta.hunger) : prev.hunger;
+        const nextHappiness = delta.happiness !== undefined ? clamp(prev.happiness + delta.happiness) : prev.happiness;
+        const nextEnergy = delta.energy !== undefined ? clamp(prev.energy + delta.energy) : prev.energy;
+        const nextClean = delta.cleanliness !== undefined ? clamp(prev.cleanliness + delta.cleanliness) : prev.cleanliness;
+
+        let nextMeals = prev.mealsSinceWash;
+        let nextDirty = prev.bowlDirty;
+        if (delta.resetMeals) {
+          nextMeals = 0;
+          nextDirty = false;
+        } else if (delta.incrementMeal) {
+          nextMeals += 1;
+          if (nextMeals >= 3) nextDirty = true;
+        }
+        if (delta.bowlDirty !== undefined) nextDirty = delta.bowlDirty;
+
+        const nextWater = delta.bowlWater !== undefined ? clamp(delta.bowlWater) : prev.bowlWater;
+
+        let nextXp = saveCurrentXp(prev) + Math.max(0, Math.round(delta.growth ?? 0));
+        let nextLevel = prev.level;
+        let nextStage = getStageForLevel(nextLevel);
+        let celebratedTeen = prev.hasCelebratedAdolescent;
+        let celebratedAdult = prev.hasCelebratedAdult;
+        let leveledUp = false;
+        let evolvedTo: 2 | 3 | null = null;
+
+        while (nextXp >= getXpNeededForLevel(nextLevel)) {
+          nextXp -= getXpNeededForLevel(nextLevel);
+          nextLevel += 1;
+          leveledUp = true;
+          nextStage = getStageForLevel(nextLevel);
+
+          if (nextLevel >= STAGE_ADOLESCENT_LEVEL && !celebratedTeen) {
+            celebratedTeen = true;
+            evolvedTo = 2;
+          }
+          if (nextLevel >= STAGE_ADULT_LEVEL && !celebratedAdult) {
+            celebratedAdult = true;
+            evolvedTo = 3;
+          }
+        }
+
+        if (evolvedTo !== null) {
+          const target = evolvedTo;
+          window.setTimeout(() => {
+            soundEngine.playGrowthFanfare();
+            setGrowthModalStage(target);
+            showToast(
+              target === 3
+                ? '¡Tu gatito ha crecido y ahora es un gato adulto!'
+                : '¡Tu gatito ahora es un joven adolescente!',
+              5200,
+            );
+          }, 260);
+        } else if (leveledUp) {
+          const lvl = nextLevel;
+          window.setTimeout(() => {
+            soundEngine.playGrowthFanfare();
+            showToast(`¡Nivel ${lvl}!`, 2800);
+          }, 120);
+        }
+
+        return {
+          ...prev,
+          hunger: nextHunger,
+          happiness: nextHappiness,
+          energy: nextEnergy,
+          cleanliness: nextClean,
+          xp: nextXp,
+          growthXp: nextXp,
+          stage: nextStage,
+          level: nextLevel,
+          bowlWater: nextWater,
+          bowlDirty: nextDirty,
+          mealsSinceWash: nextMeals,
+          hasCelebratedAdolescent: celebratedTeen,
+          hasCelebratedAdult: celebratedAdult,
+          totalActions: prev.totalActions + 1,
+        };
+      });
+    },
+    [showToast],
+  );
+
+  const ROOM_ORDER: RoomId[] = ['living', 'kitchen', 'bath'];
+  const currentRoomIdx = ROOM_ORDER.indexOf(save.room);
+
+  const switchRoom = (next: RoomId) => {
+    if (next === save.room) return;
+    soundEngine.unlock();
+    soundEngine.playRoomSwitch();
+    setFridgeOpen(false);
+    setCookingOpen(false);
+    setSave((prev) => ({ ...prev, room: next }));
+  };
+
+  const handleToggleTv = useCallback(() => {
+    setSave((prev) => ({ ...prev, tvOn: !prev.tvOn }));
+  }, []);
+
+  const handleToggleMute = () => {
+    soundEngine.unlock();
+    setSave((prev) => {
+      const nextMuted = !prev.muted;
+      soundEngine.setMuted(nextMuted);
+      if (!nextMuted) soundEngine.playSoftClick();
+      return { ...prev, muted: nextMuted };
+    });
+  };
+
+  const handleStartGame = () => {
+    soundEngine.unlock();
+    soundEngine.playMeow(save.stage === 3);
+    setSave((prev) => ({ ...prev, hasSeenIntro: true }));
+  };
+
+  const handleMinigameFinish = useCallback(
+    (result: { score: number; caught: number; escaped: number; coinsEarned: number }) => {
+      setSave((prev) => {
+        let nextXp = saveCurrentXp(prev) + XP_REWARDS.minigame;
+        let nextLevel = prev.level;
+        let nextStage = getStageForLevel(nextLevel);
+        let celebratedTeen = prev.hasCelebratedAdolescent;
+        let celebratedAdult = prev.hasCelebratedAdult;
+        let leveledUp = false;
+        let evolvedTo: 2 | 3 | null = null;
+
+        while (nextXp >= getXpNeededForLevel(nextLevel)) {
+          nextXp -= getXpNeededForLevel(nextLevel);
+          nextLevel += 1;
+          leveledUp = true;
+          nextStage = getStageForLevel(nextLevel);
+
+          if (nextLevel >= STAGE_ADOLESCENT_LEVEL && !celebratedTeen) {
+            celebratedTeen = true;
+            evolvedTo = 2;
+          }
+          if (nextLevel >= STAGE_ADULT_LEVEL && !celebratedAdult) {
+            celebratedAdult = true;
+            evolvedTo = 3;
+          }
+        }
+
+        if (evolvedTo !== null) {
+          const target = evolvedTo;
+          window.setTimeout(() => {
+            soundEngine.playGrowthFanfare();
+            setGrowthModalStage(target);
+            showToast(
+              target === 3
+                ? '¡Tu gatito ha crecido y ahora es un gato adulto!'
+                : '¡Tu gatito ahora es un joven adolescente!',
+              5200,
+            );
+          }, 350);
+        } else if (leveledUp) {
+          const lvl = nextLevel;
+          window.setTimeout(() => {
+            showToast(`+${XP_REWARDS.minigame} XP · ¡Subiste a Nivel ${lvl}!`, 3600);
+          }, 220);
+        } else {
+          window.setTimeout(() => {
+            showToast(`+${XP_REWARDS.minigame} XP por completar el minijuego`, 3000);
+          }, 220);
+        }
+
+        return {
+          ...prev,
+          coins: prev.coins + result.coinsEarned,
+          bestMouseScore: Math.max(prev.bestMouseScore, result.score),
+          happiness: clamp(prev.happiness + Math.min(20, 6 + result.caught)),
+          energy: clamp(prev.energy - 6),
+          xp: nextXp,
+          growthXp: nextXp,
+          stage: nextStage,
+          level: nextLevel,
+          hasCelebratedAdolescent: celebratedTeen,
+          hasCelebratedAdult: celebratedAdult,
+          totalActions: prev.totalActions + 1,
+        };
+      });
+    },
+    [showToast],
+  );
+
+  const handleCompleteCooking = useCallback(
+    (result: CookingResult) => {
+      const xpAward = result.verdict === 'master' ? result.xpEarned : 0;
+      handleStatDelta({
+        hunger: result.hungerDelta,
+        happiness: result.happinessDelta,
+        growth: xpAward,
+      });
+      canvasRef.current?.showCookingResult(result.verdict, xpAward);
+
+      if (result.verdict === 'master') {
+        showToast(`¡Gran cocinero! +${xpAward} XP`, 4200);
+      } else if (result.verdict === 'good') {
+        showToast('¡Está bueno! Miel comió feliz', 3200);
+      } else {
+        showToast(result.label, 2800);
+      }
+    },
+    [handleStatDelta, showToast],
+  );
+
+  const handleConfirmReset = () => {
+    soundEngine.unlock();
+    soundEngine.playSoftClick();
+    setShowResetConfirm(false);
+    setFridgeOpen(false);
+    setCookingOpen(false);
+    setMinigameOpen(false);
+    soundEngine.setMusicMode('home');
+    setGrowthModalStage(null);
+    setToastMessage(null);
+    setSave({ ...DEFAULT_SAVE, hasSeenIntro: true, muted: save.muted, lastSavedAt: Date.now() });
+  };
+
+  // Global pointer tracking for dragging food from the open Fridge onto Miel!
+  const draggingFoodRef = useRef(draggingFood);
+  draggingFoodRef.current = draggingFood;
+
+  useEffect(() => {
+    if (!draggingFood) return;
+
+    const onMove = (e: PointerEvent) => {
+      setDraggingFood((prev) => {
+        if (!prev) return null;
+        const moved = prev.moved || Math.hypot(e.clientX - prev.startX, e.clientY - prev.startY) > 12;
+        return { ...prev, clientX: e.clientX, clientY: e.clientY, moved };
+      });
+    };
+
+    const onUp = (e: PointerEvent) => {
+      const current = draggingFoodRef.current;
+      setDraggingFood(null);
+      if (current && current.moved) {
+        justDraggedRef.current = true;
+        window.setTimeout(() => {
+          justDraggedRef.current = false;
+        }, 140);
+        const logical = canvasRef.current?.clientToLogical(e.clientX, e.clientY);
+        if (logical && logical.x > 290) {
+          canvasRef.current?.feedFood(current.food, logical.x, logical.y);
+          setFridgeOpen(false);
+        }
+      }
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+  }, [Boolean(draggingFood)]);
+
+  // Continuous visual growth ratio (0 = newborn Bebé, 0.5 = Adolescente, 1 = full Adulto)
+  const currentXp = saveCurrentXp(save);
+  const growthRatio = getGrowthRatioForLevel(save.level, currentXp);
+
+  return (
+    <main className="storybook-backdrop w-screen h-[100dvh] flex items-center justify-center overflow-hidden p-0 sm:p-2">
+      {/* Horizontal 16:9 responsive game stage */}
+      <div className="stage-frame relative overflow-hidden sm:rounded-[28px] shadow-[0_18px_48px_rgba(92,62,40,0.2)] border-0 sm:border-2 border-[#dfc8ab] bg-[#f8efe3]">
+        {/* Interactive Watercolor Canvas */}
+        <PetCanvas
+          ref={canvasRef}
+          room={save.room}
+          stage={save.stage}
+          growthRatio={growthRatio}
+          tvOn={save.tvOn}
+          bowlWater={save.bowlWater}
+          bowlDirty={save.bowlDirty}
+          energy={save.energy}
+          draggingFood={draggingFood && draggingFood.moved ? draggingFood : null}
+          onToggleTv={handleToggleTv}
+          onOpenFridge={() => setFridgeOpen(true)}
+          onOpenStove={() => {
+            setFridgeOpen(false);
+            setCookingOpen(true);
+          }}
+          onStatDelta={handleStatDelta}
+          onFoodDropped={(food) => canvasRef.current?.feedFood(food)}
+        />
+
+        {/* Top Spanish HUD */}
+        <TopHud
+          hunger={save.hunger}
+          happiness={save.happiness}
+          energy={save.energy}
+          cleanliness={save.cleanliness}
+          xp={currentXp}
+          stage={save.stage}
+          level={save.level}
+          coins={save.coins}
+          muted={save.muted}
+          onToggleMute={handleToggleMute}
+          onRequestReset={() => setShowResetConfirm(true)}
+        />
+
+        {/* Left / Right Smooth Room Navigation Arrows */}
+        {currentRoomIdx > 0 && (
+          <button
+            type="button"
+            onClick={() => switchRoom(ROOM_ORDER[currentRoomIdx - 1])}
+            className="watercolor-btn absolute left-1.5 sm:left-3.5 top-1/2 -translate-y-1/2 z-20 w-9 h-9 sm:w-11 sm:h-11 rounded-full flex items-center justify-center text-[#5a4232] cursor-pointer touch-none"
+            aria-label="Habitación anterior"
+            title={ROOM_ORDER[currentRoomIdx - 1] === 'living' ? 'Sala' : 'Cocina'}
+          >
+            <ChevronLeft className="w-5 h-5 sm:w-6 sm:h-6" strokeWidth={2.5} />
+          </button>
+        )}
+        {currentRoomIdx < ROOM_ORDER.length - 1 && (
+          <button
+            type="button"
+            onClick={() => switchRoom(ROOM_ORDER[currentRoomIdx + 1])}
+            className="watercolor-btn absolute right-1.5 sm:right-3.5 top-1/2 -translate-y-1/2 z-20 w-9 h-9 sm:w-11 sm:h-11 rounded-full flex items-center justify-center text-[#5a4232] cursor-pointer touch-none"
+            aria-label="Siguiente habitación"
+            title={ROOM_ORDER[currentRoomIdx + 1] === 'kitchen' ? 'Cocina' : 'Baño'}
+          >
+            <ChevronRight className="w-5 h-5 sm:w-6 sm:h-6" strokeWidth={2.5} />
+          </button>
+        )}
+
+        {/* Kitchen Fridge Picker Drawer */}
+        <FridgeDrawer
+          open={fridgeOpen && save.room === 'kitchen'}
+          stage={save.stage}
+          onClose={() => setFridgeOpen(false)}
+          onPickFood={(food) => {
+            if (justDraggedRef.current) return;
+            canvasRef.current?.feedFood(food);
+            setFridgeOpen(false);
+          }}
+          onStartDragFood={(food, clientX, clientY) => {
+            soundEngine.unlock();
+            setDraggingFood({
+              food,
+              clientX,
+              clientY,
+              startX: clientX,
+              startY: clientY,
+              moved: false,
+            });
+          }}
+        />
+
+        {/* Dedicated local background music hook (./assets/bg-music.mp3, looping, low volume, starts on first touch) */}
+        <audio
+          ref={bgmAudioRef}
+          id="bg-music"
+          src="./assets/bg-music.mp3"
+          loop
+          preload="auto"
+          playsInline
+          aria-hidden="true"
+        />
+
+        {/* Bottom Dock: Room Tabs + Quick Touch-Friendly Actions */}
+        <nav
+          className="absolute bottom-1 left-1 right-1 sm:bottom-3 sm:left-3 sm:right-3 z-20 flex items-center justify-between gap-1 sm:gap-2 overflow-x-auto no-scrollbar pointer-events-auto sm:pointer-events-none"
+          aria-label="Habitaciones y acciones"
+        >
+          {/* Room Tabs (Sala | Cocina | Baño) — always visible first on 16:9 mobile */}
+          <div className="watercolor-panel pointer-events-auto rounded-full p-0.5 sm:p-1 flex items-center gap-0.5 sm:gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => switchRoom('living')}
+              className={`inline-flex items-center gap-0.5 sm:gap-1 px-1.5 sm:px-3.5 py-1 sm:py-2 rounded-full font-display font-semibold text-[8.5px] sm:text-sm whitespace-nowrap transition-all cursor-pointer touch-none ${
+                save.room === 'living'
+                  ? 'bg-[#e6987c] text-white shadow-xs'
+                  : 'text-[#6c503c] hover:bg-[#f4e6d3]'
+              }`}
+            >
+              <Sofa className="w-2.5 h-2.5 sm:w-4 sm:h-4" strokeWidth={2.2} />
+              Sala
+            </button>
+            <button
+              type="button"
+              onClick={() => switchRoom('kitchen')}
+              className={`inline-flex items-center gap-0.5 sm:gap-1 px-1.5 sm:px-3.5 py-1 sm:py-2 rounded-full font-display font-semibold text-[8.5px] sm:text-sm whitespace-nowrap transition-all cursor-pointer touch-none ${
+                save.room === 'kitchen'
+                  ? 'bg-[#7db79f] text-white shadow-xs'
+                  : 'text-[#6c503c] hover:bg-[#f4e6d3]'
+              }`}
+            >
+              <UtensilsCrossed className="w-2.5 h-2.5 sm:w-4 sm:h-4" strokeWidth={2.2} />
+              Cocina
+            </button>
+            <button
+              type="button"
+              onClick={() => switchRoom('bath')}
+              className={`inline-flex items-center gap-0.5 sm:gap-1 px-1.5 sm:px-3.5 py-1 sm:py-2 rounded-full font-display font-semibold text-[8.5px] sm:text-sm whitespace-nowrap transition-all cursor-pointer touch-none ${
+                save.room === 'bath'
+                  ? 'bg-[#73b8d4] text-white shadow-xs'
+                  : 'text-[#6c503c] hover:bg-[#f4e6d3]'
+              }`}
+            >
+              <Bath className="w-2.5 h-2.5 sm:w-4 sm:h-4" strokeWidth={2.2} />
+              Baño
+            </button>
+          </div>
+
+          {/* Minigame Launcher Button (Ratones) */}
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.unlock();
+              soundEngine.playSoftClick();
+              soundEngine.setMusicMode('minigame');
+              setFridgeOpen(false);
+              setCookingOpen(false);
+              setMinigameOpen(true);
+            }}
+            className="pointer-events-auto inline-flex items-center gap-0.5 sm:gap-1 px-2 sm:px-3.5 py-1 sm:py-2 rounded-full font-display font-semibold text-[8.5px] sm:text-sm text-[#6b461f] bg-[#fbe3a6]/95 hover:bg-[#f7d887] border-[1.5px] border-[#d39c44]/40 shadow-[0_3px_10px_rgba(166,112,32,0.18)] active:scale-95 transition-all whitespace-nowrap shrink-0 cursor-pointer touch-none"
+            title="Minijuego: Atrapa Ratones"
+          >
+            <Gamepad2 className="w-2.5 h-2.5 sm:w-4 sm:h-4 text-[#b8761f]" strokeWidth={2.3} />
+            Ratones
+          </button>
+
+          {/* Room-specific quick touch buttons (also works directly on canvas!) */}
+          <div className="pointer-events-auto flex items-center gap-1 sm:gap-1.5 shrink-0">
+            {save.room === 'living' ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => canvasRef.current?.playWithToy('yarn')}
+                  className="watercolor-btn inline-flex items-center gap-1 px-1.5 sm:px-3 py-1 sm:py-2 rounded-full font-display font-semibold text-[9.5px] sm:text-sm text-[#5a4232] whitespace-nowrap cursor-pointer touch-none"
+                >
+                  <Sparkles className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 text-[#d98d99]" strokeWidth={2.3} />
+                  Jugar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => canvasRef.current?.sendToSleep()}
+                  className="watercolor-btn inline-flex items-center gap-1 px-1.5 sm:px-3 py-1 sm:py-2 rounded-full font-display font-semibold text-[9.5px] sm:text-sm text-[#5a4232] whitespace-nowrap cursor-pointer touch-none"
+                >
+                  <Moon className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 text-[#6987a7]" strokeWidth={2.3} />
+                  Dormir
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.unlock();
+                    soundEngine.playTvToggle(!save.tvOn);
+                    handleToggleTv();
+                  }}
+                  className="watercolor-btn inline-flex items-center gap-1 px-1.5 sm:px-3 py-1 sm:py-2 rounded-full font-display font-semibold text-[9.5px] sm:text-sm text-[#5a4232] whitespace-nowrap cursor-pointer touch-none"
+                >
+                  <Tv className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 text-[#5b9cb8]" strokeWidth={2.3} />
+                  {save.tvOn ? 'TV' : 'Acuario'}
+                </button>
+              </>
+            ) : save.room === 'kitchen' ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.unlock();
+                    soundEngine.playSoftClick();
+                    setFridgeOpen(false);
+                    setCookingOpen(true);
+                  }}
+                  className="watercolor-btn inline-flex items-center gap-0.5 sm:gap-1 px-1.5 sm:px-3 py-1 sm:py-2 rounded-full font-display font-semibold text-[8.5px] sm:text-sm text-[#5a4232] whitespace-nowrap cursor-pointer touch-none"
+                >
+                  <Flame className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 text-[#df7c47]" strokeWidth={2.3} />
+                  Cocinar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.unlock();
+                    soundEngine.playSoftClick();
+                    setCookingOpen(false);
+                    setFridgeOpen((o) => !o);
+                  }}
+                  className="watercolor-btn inline-flex items-center gap-0.5 sm:gap-1 px-1.5 sm:px-3 py-1 sm:py-2 rounded-full font-display font-semibold text-[8.5px] sm:text-sm text-[#5a4232] whitespace-nowrap cursor-pointer touch-none"
+                >
+                  <Refrigerator className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 text-[#5c9b86]" strokeWidth={2.3} />
+                  Nevera
+                </button>
+                <button
+                  type="button"
+                  onClick={() => canvasRef.current?.washAndWater()}
+                  className="watercolor-btn inline-flex items-center gap-0.5 sm:gap-1 px-1.5 sm:px-3 py-1 sm:py-2 rounded-full font-display font-semibold text-[8.5px] sm:text-sm text-[#5a4232] whitespace-nowrap cursor-pointer touch-none"
+                >
+                  <Droplets className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 text-[#5aa5c4]" strokeWidth={2.3} />
+                  {save.bowlDirty ? 'Lavar' : 'Agua'}
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => canvasRef.current?.soapCat('sponge')}
+                  className="watercolor-btn inline-flex items-center gap-0.5 sm:gap-1 px-1.5 sm:px-3 py-1 sm:py-2 rounded-full font-display font-semibold text-[8.5px] sm:text-sm text-[#5a4232] whitespace-nowrap cursor-pointer touch-none"
+                >
+                  <Sparkles className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 text-[#d9a841]" strokeWidth={2.3} />
+                  Espuma
+                </button>
+                <button
+                  type="button"
+                  onClick={() => canvasRef.current?.rinseCat()}
+                  className="watercolor-btn inline-flex items-center gap-0.5 sm:gap-1 px-1.5 sm:px-3 py-1 sm:py-2 rounded-full font-display font-semibold text-[8.5px] sm:text-sm text-[#5a4232] whitespace-nowrap cursor-pointer touch-none"
+                >
+                  <Droplets className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 text-[#4d9fbf]" strokeWidth={2.3} />
+                  Bañar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => canvasRef.current?.dryCat('dryer')}
+                  className="watercolor-btn inline-flex items-center gap-0.5 sm:gap-1 px-1.5 sm:px-3 py-1 sm:py-2 rounded-full font-display font-semibold text-[8.5px] sm:text-sm text-[#5a4232] whitespace-nowrap cursor-pointer touch-none"
+                >
+                  <Wind className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 text-[#9a72b5]" strokeWidth={2.3} />
+                  Secar
+                </button>
+              </>
+            )}
+          </div>
+        </nav>
+
+        {/* Cozy Welcome Overlay (First Visit Only) */}
+        {!save.hasSeenIntro && (
+          <div className="absolute inset-0 z-50 flex items-center justify-center p-4 bg-[#f5eadc]/55 backdrop-blur-[4px]">
+            <div className="animate-pop-in watercolor-panel max-w-[440px] w-full rounded-[32px] px-6 py-5 sm:px-7 sm:py-6 text-center">
+              <div className="mx-auto w-24 h-24 sm:w-28 sm:h-28 rounded-full overflow-hidden border-[3.5px] border-[#e7be89] shadow-lg bg-[#fff8ed] animate-float-gentle">
+                <img
+                  src={ASSETS.kittenPortrait}
+                  alt="Miel, un gatito atigrado bebé durmiendo"
+                  className="w-full h-full object-cover scale-105"
+                />
+              </div>
+              <h1 className="font-display font-bold text-2xl sm:text-3xl text-[#5a4232] mt-3 leading-tight">
+                Miel: Mi Gatito
+              </h1>
+              <p className="text-xs sm:text-sm font-semibold text-[#7b5d47] mt-1.5 leading-relaxed">
+                Cuida a tu gatito bebé en la Sala, la Cocina y el Baño. Juega con sus juguetes, dale comida de la nevera, agua fresca, báñalo y déjalo dormir para verlo crecer.
+              </p>
+              <button
+                type="button"
+                onClick={handleStartGame}
+                className="mt-4 inline-flex items-center justify-center px-8 py-2.5 sm:py-3 rounded-full font-display font-semibold text-base text-white bg-[#e49274] hover:bg-[#d88161] border border-[#b9674b]/30 shadow-[0_6px_18px_rgba(196,104,74,0.28)] active:scale-95 transition-all cursor-pointer"
+              >
+                ¡Jugar ahora!
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Kitchen Cooking Stove Modal (tiered tasting & XP rewards) */}
+        <CookingModal
+          open={cookingOpen && save.room === 'kitchen'}
+          stage={save.stage}
+          onClose={() => setCookingOpen(false)}
+          onCompleteTasting={handleCompleteCooking}
+        />
+
+        {/* Mouse-Catching Minigame (1 minute, 50 pts = 5 monedas) */}
+        {minigameOpen && (
+          <MouseMinigameModal
+            stage={save.stage}
+            growthRatio={growthRatio}
+            bestScore={save.bestMouseScore}
+            tvOn={save.tvOn}
+            onClose={() => {
+              soundEngine.setMusicMode('home');
+              setMinigameOpen(false);
+            }}
+            onFinish={handleMinigameFinish}
+          />
+        )}
+
+        {/* Evolution / Level-Up Spanish Toast Notification */}
+        {toastMessage && (
+          <div className="absolute top-12 sm:top-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none px-2 max-w-[92%]">
+            <div className="animate-pop-in watercolor-panel rounded-full px-4 py-1.5 sm:px-5 sm:py-2 flex items-center gap-1.5 shadow-lg border border-[#e5b96f]">
+              <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#dfa035] shrink-0" strokeWidth={2.4} />
+              <span className="font-display font-semibold text-[10.5px] sm:text-sm text-[#5a4232] whitespace-nowrap truncate">
+                {toastMessage}
+              </span>
+            </div>
+          </div>
+        )}
+
+        {/* Evolution Celebration Modal (Level 15 -> Adolescente, Level 30 -> Adulto) */}
+        <GrowthModal
+          open={growthModalStage !== null}
+          targetStage={growthModalStage ?? 2}
+          onContinue={() => setGrowthModalStage(null)}
+        />
+
+        {/* Reset Confirmation Modal */}
+        {showResetConfirm && (
+          <div className="absolute inset-0 z-50 flex items-center justify-center p-4 bg-[#4d3728]/35 backdrop-blur-[3px]">
+            <div className="animate-pop-in watercolor-panel max-w-[360px] w-full rounded-[28px] p-5 text-center">
+              <h2 className="font-display font-bold text-lg sm:text-xl text-[#5a4232]">
+                ¿Empezar de nuevo?
+              </h2>
+              <p className="text-xs sm:text-sm font-semibold text-[#7b5d47] mt-1.5 leading-relaxed">
+                Volverás a cuidar a Miel desde gatito bebé y se reiniciará su progreso guardado.
+              </p>
+              <div className="mt-4 flex items-center justify-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setShowResetConfirm(false)}
+                  className="watercolor-btn px-5 py-2 rounded-full font-display font-semibold text-xs sm:text-sm text-[#6b4f3a] cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmReset}
+                  className="px-5 py-2 rounded-full font-display font-semibold text-xs sm:text-sm text-white bg-[#de8268] hover:bg-[#d27257] shadow-sm active:scale-95 transition-all cursor-pointer"
+                >
+                  Reiniciar
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </main>
+  );
+}
