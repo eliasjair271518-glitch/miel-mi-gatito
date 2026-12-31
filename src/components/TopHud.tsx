@@ -1,4 +1,4 @@
-import { Coins, Droplets, Heart, Sparkles, Store, Utensils, Volume2, VolumeX, Zap } from 'lucide-react';
+import { Coins, Droplets, Heart, Maximize2, Minimize2, Sparkles, Store, Utensils, Volume2, VolumeX, Zap } from 'lucide-react';
 import { PWAInstallButton } from './PWAInstallButton';
 import {
   ASSETS,
@@ -17,7 +17,9 @@ interface TopHudProps {
   level: number;
   coins: number;
   muted: boolean;
+  isFullscreen: boolean;
   onToggleMute: () => void;
+  onToggleFullscreen: () => void;
   onOpenShop: () => void;
 }
 
@@ -31,7 +33,9 @@ export function TopHud({
   level,
   coins,
   muted,
+  isFullscreen,
   onToggleMute,
+  onToggleFullscreen,
   onOpenShop,
 }: TopHudProps) {
   const xpNeeded = getXpNeededForLevel(level);
@@ -137,6 +141,19 @@ export function TopHud({
       {/* Right: Install, Sound & Tienda (replaces Reset to prevent accidental resets) */}
       <div className="flex items-center gap-1 lg:gap-1.5 pointer-events-auto shrink-0">
         <PWAInstallButton />
+        <button
+          type="button"
+          onClick={onToggleFullscreen}
+          className="watercolor-btn w-7 h-7 lg:w-9 lg:h-9 rounded-full flex items-center justify-center text-[#5a4232] cursor-pointer touch-none"
+          aria-label={isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
+          title={isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
+        >
+          {isFullscreen ? (
+            <Minimize2 className="w-3.5 h-3.5 lg:w-4 lg:h-4 text-[#7d5e48]" strokeWidth={2.2} />
+          ) : (
+            <Maximize2 className="w-3.5 h-3.5 lg:w-4 lg:h-4 text-[#5a4232]" strokeWidth={2.2} />
+          )}
+        </button>
         <button
           type="button"
           onClick={onToggleMute}

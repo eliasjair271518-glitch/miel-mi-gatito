@@ -59,6 +59,7 @@ export default function App() {
   const [controlsOpen, setControlsOpen] = useState(true);
   const [growthModalStage, setGrowthModalStage] = useState<2 | 3 | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const toastTimerRef = useRef<number | null>(null);
   const saveRef = useRef(save);
   saveRef.current = save;
@@ -97,15 +98,82 @@ export default function App() {
     soundEngine.setMuted(save.muted);
   }, [save.muted]);
 
-  // Start background music on the very first touch/click anywhere (friendly for returning players)
+  // Track fullscreen state (including Safari webkit prefix)
   useEffect(() => {
-    const startOnce = () => {
+    const syncFs = () => {
+      const doc = document as Document & { webkitFullscreenElement?: Element | null };
+      setIsFullscreen(Boolean(document.fullscreenElement || doc.webkitFullscreenElement));
+    };
+    syncFs();
+    document.addEventListener('fullscreenchange', syncFs);
+    document.addEventListener('webkitfullscreenchange', syncFs);
+    return () => {
+      document.removeEventListener('fullscreenchange', syncFs);
+      document.removeEventListener('webkitfullscreenchange', syncFs);
+    };
+  }, []);
+
+  const enterImmersiveFullscreen = useCallback(async () => {
+    const doc = document as Document & { webkitFullscreenElement?: Element | null };
+    if (document.fullscreenElement || doc.webkitFullscreenElement) return;
+    const el = document.documentElement as HTMLElement & {
+      webkitRequestFullscreen?: () => Promise<void> | void;
+    };
+    try {
+      if (typeof el.requestFullscreen === 'function') {
+        await el.requestFullscreen({ navigationUI: 'hide' });
+      } else if (typeof el.webkitRequestFullscreen === 'function') {
+        await el.webkitRequestFullscreen();
+      }
+    } catch {
+      // Blocked by iframe policy or WebView wrapper; keep silent and continue cleanly
+    }
+    try {
+      const orientation = screen.orientation as ScreenOrientation & {
+        lock?: (mode: 'landscape') => Promise<void>;
+      };
+      if (orientation && typeof orientation.lock === 'function') {
+        await orientation.lock('landscape');
+      }
+    } catch {
+      // Orientation lock only allowed inside fullscreen / supported mobile browsers
+    }
+  }, []);
+
+  const handleToggleFullscreen = useCallback(async () => {
+    soundEngine.unlock();
+    soundEngine.playSoftClick();
+    const doc = document as Document & {
+      webkitFullscreenElement?: Element | null;
+      webkitExitFullscreen?: () => Promise<void> | void;
+    };
+    if (document.fullscreenElement || doc.webkitFullscreenElement) {
+      try {
+        if (typeof document.exitFullscreen === 'function') {
+          await document.exitFullscreen();
+        } else if (typeof doc.webkitExitFullscreen === 'function') {
+          await doc.webkitExitFullscreen();
+        }
+      } catch {
+        // Ignore
+      }
+    } else {
+      await enterImmersiveFullscreen();
+    }
+  }, [enterImmersiveFullscreen]);
+
+  // Start background music & request immersive fullscreen on the very first touch on mobile devices
+  useEffect(() => {
+    const startOnce = (e: PointerEvent) => {
       soundEngine.unlock();
+      if (e.pointerType === 'touch' || window.matchMedia('(pointer: coarse)').matches) {
+        void enterImmersiveFullscreen();
+      }
       window.removeEventListener('pointerdown', startOnce);
     };
     window.addEventListener('pointerdown', startOnce, { passive: true });
     return () => window.removeEventListener('pointerdown', startOnce);
-  }, []);
+  }, [enterImmersiveFullscreen]);
 
   // Persist progress automatically to localStorage whenever save state updates
   useEffect(() => {
@@ -254,6 +322,7 @@ export default function App() {
   const handleStartGame = () => {
     soundEngine.unlock();
     soundEngine.playMeow(save.stage === 3);
+    void enterImmersiveFullscreen();
     setSave((prev) => ({ ...prev, hasSeenIntro: true }));
   };
 
@@ -598,7 +667,9 @@ export default function App() {
           level={save.level}
           coins={save.coins}
           muted={save.muted}
+          isFullscreen={isFullscreen}
           onToggleMute={handleToggleMute}
+          onToggleFullscreen={handleToggleFullscreen}
           onOpenShop={() => openShop('hub')}
         />
 

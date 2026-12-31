@@ -62,15 +62,41 @@
 }
 
 /* Fill the entire landscape phone screen edge-to-edge (no letterbox bars or rounded corner clipping) */
-@media (orientation: landscape) and (max-height: 560px) {
+@media (orientation: landscape) and (max-height: 620px) {
+  .storybook-backdrop {
+    padding: 0 !important;
+  }
   .stage-frame {
+    position: fixed;
+    inset: 0;
     width: 100vw;
     height: 100dvh;
+    max-width: none;
+    max-height: none;
     aspect-ratio: auto;
     border-radius: 0 !important;
     border-width: 0 !important;
     box-shadow: none !important;
   }
+}
+
+:fullscreen .storybook-backdrop,
+:-webkit-full-screen .storybook-backdrop {
+  padding: 0 !important;
+}
+
+:fullscreen .stage-frame,
+:-webkit-full-screen .stage-frame {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  aspect-ratio: auto;
+  border-radius: 0 !important;
+  border-width: 0 !important;
+  box-shadow: none !important;
 }
 
 .watercolor-panel {
