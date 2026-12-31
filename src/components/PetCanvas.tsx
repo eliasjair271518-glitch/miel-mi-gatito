@@ -30,6 +30,7 @@ import {
   type CatActionState,
   type CatStage,
   type CookingVerdict,
+  type EquippedOutfits,
   type FloatingLabel,
   type FoodItem,
   type Particle,
@@ -60,6 +61,7 @@ interface PetCanvasProps {
   bowlWater: number;
   bowlDirty: boolean;
   energy: number;
+  equippedOutfits?: EquippedOutfits;
   draggingFood: { food: FoodItem; clientX: number; clientY: number } | null;
   onToggleTv: () => void;
   onOpenFridge: () => void;
@@ -205,6 +207,7 @@ export const PetCanvas = forwardRef<PetCanvasHandle, PetCanvasProps>(function Pe
     bowlWater,
     bowlDirty,
     energy,
+    equippedOutfits,
     draggingFood,
     onToggleTv,
     onOpenFridge,
@@ -223,6 +226,7 @@ export const PetCanvas = forwardRef<PetCanvasHandle, PetCanvasProps>(function Pe
     bowlWater,
     bowlDirty,
     energy,
+    equippedOutfits,
     draggingFood,
     onToggleTv,
     onOpenFridge,
@@ -237,6 +241,7 @@ export const PetCanvas = forwardRef<PetCanvasHandle, PetCanvasProps>(function Pe
     bowlWater,
     bowlDirty,
     energy,
+    equippedOutfits,
     draggingFood,
     onToggleTv,
     onOpenFridge,
@@ -1995,6 +2000,7 @@ export const PetCanvas = forwardRef<PetCanvasHandle, PetCanvasProps>(function Pe
         lookTargetY: cat.lookY,
         headTilt: cat.headTilt,
         jumpTilt: cat.jumpTilt,
+        equippedOutfits: cur.equippedOutfits,
       });
 
       if (cur.room === 'bath') {

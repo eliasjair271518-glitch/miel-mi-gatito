@@ -76,6 +76,7 @@ export type FoodId = 'milk' | 'salmon' | 'tuna' | 'kibble' | 'sardine' | 'chicke
 export interface FoodItem {
   id: FoodId;
   name: string;
+  price: number;
   hunger: number;
   happiness: number;
   growth: number;
@@ -88,6 +89,7 @@ export const FOOD_ITEMS: FoodItem[] = [
   {
     id: 'milk',
     name: 'Leche tibia',
+    price: 20,
     hunger: 22,
     happiness: 10,
     energy: 8,
@@ -96,26 +98,9 @@ export const FOOD_ITEMS: FoodItem[] = [
     tint: '#fff6e8',
   },
   {
-    id: 'salmon',
-    name: 'Salmón fresco',
-    hunger: 30,
-    happiness: 16,
-    energy: 5,
-    growth: 20,
-    tint: '#f9d4c4',
-  },
-  {
-    id: 'tuna',
-    name: 'Atún suave',
-    hunger: 26,
-    happiness: 14,
-    energy: 4,
-    growth: 18,
-    tint: '#d9ebf0',
-  },
-  {
     id: 'kibble',
     name: 'Croquetas',
+    price: 25,
     hunger: 24,
     happiness: 8,
     energy: 6,
@@ -125,6 +110,7 @@ export const FOOD_ITEMS: FoodItem[] = [
   {
     id: 'sardine',
     name: 'Sardinitas',
+    price: 30,
     hunger: 20,
     happiness: 18,
     energy: 4,
@@ -132,15 +118,249 @@ export const FOOD_ITEMS: FoodItem[] = [
     tint: '#d8e7ee',
   },
   {
+    id: 'tuna',
+    name: 'Atún suave',
+    price: 35,
+    hunger: 26,
+    happiness: 14,
+    energy: 4,
+    growth: 18,
+    tint: '#d9ebf0',
+  },
+  {
     id: 'chicken',
     name: 'Pollo tierno',
+    price: 42,
     hunger: 28,
     happiness: 15,
     energy: 6,
     growth: 19,
     tint: '#f6e7c9',
   },
+  {
+    id: 'salmon',
+    name: 'Salmón fresco',
+    price: 50,
+    hunger: 30,
+    happiness: 16,
+    energy: 5,
+    growth: 20,
+    tint: '#f9d4c4',
+  },
 ];
+
+export type CookingIngredientId =
+  | 'fish'
+  | 'meat'
+  | 'chicken'
+  | 'veggies'
+  | 'tomato'
+  | 'chili'
+  | 'salsa';
+
+export interface CookingIngredientDef {
+  id: CookingIngredientId;
+  name: string;
+  price: number;
+  cookDuration: number; // seconds from 0% to 100%
+  panDish: string;
+  potDish: string;
+  accent: string;
+  bgTint: string;
+  craftOnly?: boolean;
+}
+
+export const COOKING_INGREDIENTS: readonly CookingIngredientDef[] = [
+  {
+    id: 'tomato',
+    name: 'Tomate',
+    price: 12,
+    cookDuration: 6.4,
+    panDish: 'Tomates asados',
+    potDish: 'Sopa de tomate',
+    accent: '#d65a4f',
+    bgTint: '#fde6e3',
+  },
+  {
+    id: 'chili',
+    name: 'Chile',
+    price: 14,
+    cookDuration: 6.2,
+    panDish: 'Chilitos toreados',
+    potDish: 'Caldito con chile',
+    accent: '#4d8a4b',
+    bgTint: '#e6f2e2',
+  },
+  {
+    id: 'veggies',
+    name: 'Verduras',
+    price: 15,
+    cookDuration: 6.8,
+    panDish: 'Verduras salteadas',
+    potDish: 'Crema de verduras',
+    accent: '#598d5c',
+    bgTint: '#e7f4e4',
+  },
+  {
+    id: 'chicken',
+    name: 'Pollo',
+    price: 32,
+    cookDuration: 7.9,
+    panDish: 'Pollo dorado',
+    potDish: 'Sopa de pollo',
+    accent: '#c9883a',
+    bgTint: '#fdf0dc',
+  },
+  {
+    id: 'fish',
+    name: 'Pescado',
+    price: 36,
+    cookDuration: 7.4,
+    panDish: 'Pescado a la sartén',
+    potDish: 'Caldo de pescado',
+    accent: '#d97862',
+    bgTint: '#fdebe4',
+  },
+  {
+    id: 'meat',
+    name: 'Carne',
+    price: 48,
+    cookDuration: 8.4,
+    panDish: 'Carne sellada',
+    potDish: 'Estofado de carne',
+    accent: '#b95c4e',
+    bgTint: '#f9e3df',
+  },
+  {
+    id: 'salsa',
+    name: 'Salsa roja',
+    price: 0,
+    cookDuration: 7.5,
+    panDish: 'Salsa roja',
+    potDish: 'Salsa roja',
+    accent: '#c94536',
+    bgTint: '#fce1dc',
+    craftOnly: true,
+  },
+] as const;
+
+export type OutfitSlot = 'collar' | 'hat' | 'outfit';
+
+export type OutfitId =
+  | 'peach_bow'
+  | 'mint_scarf'
+  | 'straw_hat'
+  | 'golden_bell'
+  | 'berry_beret'
+  | 'strawberry_sweater'
+  | 'royal_cape'
+  | 'royal_crown';
+
+export interface OutfitItem {
+  id: OutfitId;
+  name: string;
+  slot: OutfitSlot;
+  tier: string;
+  price: number;
+  bgTint: string;
+  accent: string;
+}
+
+export const OUTFIT_ITEMS: readonly OutfitItem[] = [
+  {
+    id: 'peach_bow',
+    name: 'Moño durazno',
+    slot: 'collar',
+    tier: 'Básica',
+    price: 85,
+    bgTint: '#fdebe3',
+    accent: '#e0896b',
+  },
+  {
+    id: 'mint_scarf',
+    name: 'Bufanda menta',
+    slot: 'collar',
+    tier: 'Cómoda',
+    price: 120,
+    bgTint: '#e2f4ee',
+    accent: '#5ea38f',
+  },
+  {
+    id: 'straw_hat',
+    name: 'Gorrito de paja',
+    slot: 'hat',
+    tier: 'Linda',
+    price: 140,
+    bgTint: '#fdf4dc',
+    accent: '#c89b49',
+  },
+  {
+    id: 'golden_bell',
+    name: 'Collar cascabel',
+    slot: 'collar',
+    tier: 'Especial',
+    price: 165,
+    bgTint: '#fbeef0',
+    accent: '#c95c68',
+  },
+  {
+    id: 'berry_beret',
+    name: 'Boina pastel',
+    slot: 'hat',
+    tier: 'Elegante',
+    price: 220,
+    bgTint: '#f6e7f2',
+    accent: '#b4628d',
+  },
+  {
+    id: 'strawberry_sweater',
+    name: 'Suéter de fresas',
+    slot: 'outfit',
+    tier: 'Especial',
+    price: 260,
+    bgTint: '#fde6ec',
+    accent: '#d96e87',
+  },
+  {
+    id: 'royal_cape',
+    name: 'Capa de príncipe',
+    slot: 'outfit',
+    tier: 'Rara',
+    price: 380,
+    bgTint: '#e4eef9',
+    accent: '#567eb0',
+  },
+  {
+    id: 'royal_crown',
+    name: 'Corona real',
+    slot: 'hat',
+    tier: 'Legendaria',
+    price: 480,
+    bgTint: '#fff5d9',
+    accent: '#cc911e',
+  },
+] as const;
+
+export type EquippedOutfits = Partial<Record<OutfitSlot, OutfitId>>;
+
+export const DEFAULT_FRIDGE_INVENTORY: Record<FoodId, number> = {
+  milk: 3,
+  kibble: 3,
+  sardine: 2,
+  tuna: 2,
+  chicken: 2,
+  salmon: 1,
+};
+
+export const DEFAULT_COOKING_INVENTORY: Record<CookingIngredientId, number> = {
+  tomato: 3,
+  chili: 2,
+  veggies: 3,
+  chicken: 2,
+  fish: 2,
+  meat: 1,
+  salsa: 0,
+};
 
 export interface PetSaveData {
   version: number;
@@ -164,6 +384,10 @@ export interface PetSaveData {
   totalActions: number;
   coins: number;
   bestMouseScore: number;
+  fridgeInventory: Record<FoodId, number>;
+  cookingInventory: Record<CookingIngredientId, number>;
+  ownedOutfits: OutfitId[];
+  equippedOutfits: EquippedOutfits;
   lastSavedAt: number;
 }
 
@@ -174,7 +398,7 @@ export const GROWTH_TO_ADULT = 400;
 export const GROWTH_PER_LEVEL = 450;
 
 export const DEFAULT_SAVE: PetSaveData = {
-  version: 1,
+  version: 3,
   hunger: 72,
   happiness: 78,
   energy: 82,
@@ -195,6 +419,10 @@ export const DEFAULT_SAVE: PetSaveData = {
   totalActions: 0,
   coins: 0,
   bestMouseScore: 0,
+  fridgeInventory: { ...DEFAULT_FRIDGE_INVENTORY },
+  cookingInventory: { ...DEFAULT_COOKING_INVENTORY },
+  ownedOutfits: [],
+  equippedOutfits: {},
   lastSavedAt: Date.now(),
 };
 
@@ -202,10 +430,63 @@ export function clamp(val: number, min = 0, max = 100): number {
   return Math.max(min, Math.min(max, val));
 }
 
+function normalizeFridgeInv(raw: unknown): Record<FoodId, number> {
+  const src = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const out = { ...DEFAULT_FRIDGE_INVENTORY };
+  for (const item of FOOD_ITEMS) {
+    const val = src[item.id];
+    if (typeof val === 'number' && Number.isFinite(val)) {
+      out[item.id] = Math.max(0, Math.floor(val));
+    }
+  }
+  return out;
+}
+
+function normalizeCookingInv(raw: unknown): Record<CookingIngredientId, number> {
+  const src = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const out = { ...DEFAULT_COOKING_INVENTORY };
+  for (const item of COOKING_INGREDIENTS) {
+    const val = src[item.id];
+    if (typeof val === 'number' && Number.isFinite(val)) {
+      out[item.id] = Math.max(0, Math.floor(val));
+    }
+  }
+  return out;
+}
+
+function normalizeOwnedOutfits(raw: unknown): OutfitId[] {
+  if (!Array.isArray(raw)) return [];
+  const valid = new Set<string>(OUTFIT_ITEMS.map((o) => o.id));
+  return Array.from(new Set(raw.filter((x): x is OutfitId => typeof x === 'string' && valid.has(x))));
+}
+
+function normalizeEquippedOutfits(raw: unknown, owned: OutfitId[]): EquippedOutfits {
+  if (!raw || typeof raw !== 'object') return {};
+  const ownedSet = new Set<OutfitId>(owned);
+  const src = raw as Record<string, unknown>;
+  const out: EquippedOutfits = {};
+  for (const slot of ['collar', 'hat', 'outfit'] as const) {
+    const id = src[slot];
+    if (typeof id === 'string' && ownedSet.has(id as OutfitId)) {
+      out[slot] = id as OutfitId;
+    }
+  }
+  return out;
+}
+
 export function loadSaveData(): PetSaveData {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_SAVE, lastSavedAt: Date.now() };
+    if (!raw) {
+      return {
+        ...DEFAULT_SAVE,
+        fridgeInventory: { ...DEFAULT_FRIDGE_INVENTORY },
+        cookingInventory: { ...DEFAULT_COOKING_INVENTORY },
+        ownedOutfits: [],
+        equippedOutfits: {},
+        lastSavedAt: Date.now(),
+      };
+    }
     const parsed = JSON.parse(raw) as Partial<PetSaveData>;
     const now = Date.now();
     const elapsedMin = Math.min(
@@ -229,9 +510,10 @@ export function loadSaveData(): PetSaveData {
     const derivedStage = getStageForLevel(rawLevel);
     const neededForCurrent = getXpNeededForLevel(rawLevel);
     const clampedXp = Math.min(rawXp, Math.max(0, neededForCurrent - 1));
+    const ownedOutfits = normalizeOwnedOutfits(parsed.ownedOutfits);
 
     return {
-      version: 2,
+      version: 3,
       hunger,
       happiness,
       energy,
@@ -258,10 +540,21 @@ export function loadSaveData(): PetSaveData {
       totalActions: typeof parsed.totalActions === 'number' ? parsed.totalActions : 0,
       coins: typeof parsed.coins === 'number' ? Math.max(0, Math.floor(parsed.coins)) : 0,
       bestMouseScore: typeof parsed.bestMouseScore === 'number' ? Math.max(0, Math.floor(parsed.bestMouseScore)) : 0,
+      fridgeInventory: normalizeFridgeInv(parsed.fridgeInventory),
+      cookingInventory: normalizeCookingInv(parsed.cookingInventory),
+      ownedOutfits,
+      equippedOutfits: normalizeEquippedOutfits(parsed.equippedOutfits, ownedOutfits),
       lastSavedAt: now,
     };
   } catch {
-    return { ...DEFAULT_SAVE, lastSavedAt: Date.now() };
+    return {
+      ...DEFAULT_SAVE,
+      fridgeInventory: { ...DEFAULT_FRIDGE_INVENTORY },
+      cookingInventory: { ...DEFAULT_COOKING_INVENTORY },
+      ownedOutfits: [],
+      equippedOutfits: {},
+      lastSavedAt: Date.now(),
+    };
   }
 }
 

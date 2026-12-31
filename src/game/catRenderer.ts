@@ -1,4 +1,4 @@
-import type { CatActionState, CatStage } from './types';
+import type { CatActionState, CatStage, EquippedOutfits, OutfitId } from './types';
 
 export interface CatRenderParams {
   x: number;
@@ -18,6 +18,7 @@ export interface CatRenderParams {
   lookTargetY: number;
   headTilt: number;
   jumpTilt?: number;
+  equippedOutfits?: EquippedOutfits;
 }
 
 const INK = '#7a5439';
@@ -219,7 +220,248 @@ function drawCurledSleepingCat(ctx: CanvasRenderingContext2D, p: CatRenderParams
   drawWhiskers(ctx, -20, 9, -1);
   drawWhiskers(ctx, 18, 8, 1);
 
+  if (p.equippedOutfits?.hat) {
+    drawEquippedHat(ctx, p.equippedOutfits.hat, adultT);
+  }
+
   ctx.restore();
+  ctx.restore();
+}
+
+function drawEquippedOutfit(ctx: CanvasRenderingContext2D, id: OutfitId | undefined, adultT: number) {
+  if (!id) return;
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  const bodyY = lerp(-26, -32, adultT);
+  const bodyW = lerp(31, 37, adultT);
+  const bodyH = lerp(29, 36, adultT);
+
+  if (id === 'strawberry_sweater') {
+    ctx.fillStyle = '#f8bccb';
+    ctx.strokeStyle = '#9a4f62';
+    ctx.lineWidth = 2.1;
+    ctx.beginPath();
+    ctx.ellipse(3, bodyY + 1, bodyW * 0.94, bodyH * 0.72, -0.05, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Cream knitted collar & hem
+    ctx.fillStyle = '#fff5ea';
+    ctx.beginPath();
+    ctx.roundRect(-24, bodyY - bodyH * 0.56, 48, 8, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    // Tiny strawberry motifs
+    ctx.fillStyle = '#df687e';
+    for (const [sx, sy] of [
+      [-10, bodyY + 3],
+      [6, bodyY - 2],
+      [20, bodyY + 4],
+    ]) {
+      ctx.beginPath();
+      ctx.arc(sx, sy, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#6da65f';
+      ctx.beginPath();
+      ctx.ellipse(sx, sy - 3.6, 2.5, 1.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#df687e';
+    }
+  } else if (id === 'royal_cape') {
+    // Flowing royal dusty-blue velvet cape
+    ctx.fillStyle = '#6d94c4';
+    ctx.strokeStyle = '#3f5a7e';
+    ctx.lineWidth = 2.3;
+    ctx.beginPath();
+    ctx.moveTo(-22, bodyY - bodyH * 0.48);
+    ctx.bezierCurveTo(6, bodyY - bodyH * 0.62, 38, bodyY - 10, 44, bodyY + 24);
+    ctx.quadraticCurveTo(18, bodyY + 30, -10, bodyY + 20);
+    ctx.quadraticCurveTo(-24, bodyY + 4, -22, bodyY - bodyH * 0.48);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Cream royal fur trim along neckline & hem
+    ctx.strokeStyle = '#fff8ee';
+    ctx.lineWidth = 5.5;
+    ctx.beginPath();
+    ctx.moveTo(-18, bodyY - bodyH * 0.42);
+    ctx.quadraticCurveTo(6, bodyY - bodyH * 0.34, 24, bodyY - bodyH * 0.28);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#f2c85e';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(-8, bodyY + 17);
+    ctx.quadraticCurveTo(16, bodyY + 26, 41, bodyY + 21);
+    ctx.stroke();
+
+    // Golden clasp
+    ctx.fillStyle = '#f6ce62';
+    ctx.strokeStyle = '#996a14';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(-8, bodyY - bodyH * 0.4, 5.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawEquippedCollar(ctx: CanvasRenderingContext2D, id: OutfitId | undefined, adultT: number) {
+  if (!id) return;
+  ctx.save();
+  const neckX = lerp(-8, -9, adultT);
+  const neckY = lerp(-36, -46, adultT);
+  ctx.translate(neckX, neckY);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+
+  if (id === 'peach_bow') {
+    ctx.fillStyle = '#f2a486';
+    ctx.strokeStyle = '#9c563d';
+    ctx.lineWidth = 1.9;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(-12, -10, -14, 0);
+    ctx.quadraticCurveTo(-12, 10, 0, 0);
+    ctx.quadraticCurveTo(12, -10, 14, 0);
+    ctx.quadraticCurveTo(12, 10, 0, 0);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#ffd6c4';
+    ctx.beginPath();
+    ctx.arc(0, 0, 4.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (id === 'mint_scarf') {
+    ctx.fillStyle = '#89c7b4';
+    ctx.strokeStyle = '#407063';
+    ctx.lineWidth = 2;
+    // Scarf tail hanging down front
+    ctx.beginPath();
+    ctx.roundRect(-14, 2, 11, 20, 4);
+    ctx.fill();
+    ctx.stroke();
+    // Wrapped knit collar band
+    ctx.beginPath();
+    ctx.ellipse(2, 0, 21, 7.5, -0.04, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Cozy knit stripes
+    ctx.strokeStyle = '#e5f5ee';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-12, 14);
+    ctx.lineTo(-5, 14);
+    ctx.moveTo(-8, -4);
+    ctx.lineTo(-6, 4);
+    ctx.moveTo(4, -5);
+    ctx.lineTo(6, 4);
+    ctx.moveTo(14, -4);
+    ctx.lineTo(15, 3);
+    ctx.stroke();
+  } else if (id === 'golden_bell') {
+    // Velvet crimson collar
+    ctx.fillStyle = '#d46672';
+    ctx.strokeStyle = '#75333a';
+    ctx.lineWidth = 1.9;
+    ctx.beginPath();
+    ctx.ellipse(2, 0, 20, 5.5, -0.04, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Gleaming golden bell
+    ctx.fillStyle = '#f8d264';
+    ctx.strokeStyle = '#996a14';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(-6, 8, 6.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#fff5c8';
+    ctx.beginPath();
+    ctx.arc(-8, 6, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawEquippedHat(ctx: CanvasRenderingContext2D, id: OutfitId | undefined, _adultT: number) {
+  if (!id) return;
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+
+  if (id === 'straw_hat') {
+    // Wide sunny straw brim
+    ctx.fillStyle = '#edd08f';
+    ctx.strokeStyle = '#8b6830';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(0, -23, 27, 8.5, -0.08, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Dome crown
+    ctx.fillStyle = '#f4dc9e';
+    ctx.beginPath();
+    ctx.ellipse(0, -27, 15, 11, -0.08, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Pastel pink ribbon
+    ctx.strokeStyle = '#eb9aa4';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(-14, -26);
+    ctx.quadraticCurveTo(0, -22, 14, -27);
+    ctx.stroke();
+  } else if (id === 'berry_beret') {
+    ctx.translate(-3, -24);
+    ctx.rotate(-0.18);
+    ctx.fillStyle = '#ca749c';
+    ctx.strokeStyle = '#6f3751';
+    ctx.lineWidth = 2.1;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 22, 11, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, -10);
+    ctx.lineTo(2, -16);
+    ctx.stroke();
+    ctx.fillStyle = '#e7a4c4';
+    ctx.beginPath();
+    ctx.ellipse(-6, -3, 9, 4, -0.1, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (id === 'royal_crown') {
+    ctx.translate(0, -23);
+    ctx.fillStyle = '#f9d764';
+    ctx.strokeStyle = '#996a14';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-15, 3);
+    ctx.lineTo(-18, -14);
+    ctx.lineTo(-7, -5);
+    ctx.lineTo(0, -18);
+    ctx.lineTo(7, -5);
+    ctx.lineTo(18, -14);
+    ctx.lineTo(15, 3);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Little pastel jewels
+    ctx.fillStyle = '#eb6c7d';
+    ctx.beginPath();
+    ctx.arc(0, -3, 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#6eb8d4';
+    ctx.beginPath();
+    ctx.arc(-9, -2, 2.2, 0, Math.PI * 2);
+    ctx.arc(9, -2, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.restore();
 }
 
@@ -442,12 +684,22 @@ function drawAwakeCat(ctx: CanvasRenderingContext2D, p: CatRenderParams, adultT:
   ctx.lineTo(-9.5 + frontLeftSwing, 7);
   ctx.stroke();
 
+  // Equipped torso outfit (sweater / royal cape) rendered neatly over torso and behind paws!
+  if (p.equippedOutfits?.outfit) {
+    drawEquippedOutfit(ctx, p.equippedOutfits.outfit, adultT);
+  }
+
   // Eating / drinking head dip
   const dipY =
     p.state === 'eating' || p.state === 'drinking'
       ? 14 + Math.abs(Math.sin(p.time * 8.5)) * 7
       : 0;
   const dipRot = p.state === 'eating' || p.state === 'drinking' ? -0.35 : p.headTilt;
+
+  // Equipped neck collar/scarf/bow
+  if (p.equippedOutfits?.collar) {
+    drawEquippedCollar(ctx, p.equippedOutfits.collar, adultT);
+  }
 
   // Head group
   ctx.save();
@@ -620,6 +872,11 @@ function drawAwakeCat(ctx: CanvasRenderingContext2D, p: CatRenderParams, adultT:
   // Soft whiskers
   drawWhiskers(ctx, -18, 7.5, -1);
   drawWhiskers(ctx, 18, 7.5, 1);
+
+  // Equipped hat / crown perched gently between ears!
+  if (p.equippedOutfits?.hat) {
+    drawEquippedHat(ctx, p.equippedOutfits.hat, adultT);
+  }
 
   ctx.restore();
   ctx.restore();

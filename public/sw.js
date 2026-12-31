@@ -1,7 +1,5 @@
-const CACHE_NAME = 'miel-mi-gatito-v1';
+const CACHE_NAME = 'miel-mi-gatito-v2';
 const CORE_ASSETS = [
-  './',
-  './index.html',
   './manifest.json',
   './assets/icon-192.png',
   './assets/icon-512.png',
@@ -36,23 +34,40 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // Network-first for HTML navigations so updates propagate smoothly
-  if (req.mode === 'navigate') {
+  // Never intercept dev modules, optional SFX, or API requests
+  if (
+    url.pathname.includes('/assets/sfx/') ||
+    url.pathname.includes('/src/') ||
+    url.pathname.includes('/@vite') ||
+    url.pathname.includes('/node_modules/')
+  ) {
+    return;
+  }
+
+  // Network-first for HTML, JS, and CSS so app updates always appear immediately
+  const isCodeOrDoc =
+    req.mode === 'navigate' ||
+    url.pathname.endsWith('.html') ||
+    url.pathname.endsWith('.js') ||
+    url.pathname.endsWith('.css') ||
+    url.pathname.endsWith('.json');
+
+  if (isCodeOrDoc) {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => undefined);
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => undefined);
+          }
           return res;
         })
-        .catch(() => caches.match('./index.html').then((cached) => cached || caches.match('./'))),
+        .catch(() => caches.match(req).then((cached) => cached || caches.match('./index.html'))),
     );
     return;
   }
 
-  // Cache-first for static game assets (skip optional missing SFX so they never stick)
-  if (url.pathname.includes('/assets/sfx/')) return;
-
+  // Cache-first only for static media assets (images, audio, icons)
   event.respondWith(
     caches.match(req).then((cached) => {
       if (cached) return cached;

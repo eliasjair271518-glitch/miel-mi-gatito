@@ -22,6 +22,7 @@ import {
   STAGE_W,
   XP_REWARDS,
   type CatStage,
+  type EquippedOutfits,
   type FloatingLabel,
   type Particle,
 } from '../game/types';
@@ -31,6 +32,7 @@ interface MouseMinigameModalProps {
   growthRatio: number;
   bestScore: number;
   tvOn: boolean;
+  equippedOutfits?: EquippedOutfits;
   onClose: () => void;
   onFinish: (result: { score: number; caught: number; escaped: number; coinsEarned: number }) => void;
 }
@@ -42,6 +44,7 @@ export function MouseMinigameModal({
   growthRatio,
   bestScore,
   tvOn,
+  equippedOutfits,
   onClose,
   onFinish,
 }: MouseMinigameModalProps) {
@@ -55,8 +58,8 @@ export function MouseMinigameModal({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const bgRef = useRef<HTMLImageElement | null>(null);
   const phaseRef = useRef<GamePhase>('ready');
-  const propsRef = useRef({ stage, growthRatio, bestScore, tvOn, onFinish });
-  propsRef.current = { stage, growthRatio, bestScore, tvOn, onFinish };
+  const propsRef = useRef({ stage, growthRatio, bestScore, tvOn, equippedOutfits, onFinish });
+  propsRef.current = { stage, growthRatio, bestScore, tvOn, equippedOutfits, onFinish };
 
   // Simulation refs
   const simRef = useRef({
@@ -615,6 +618,7 @@ export function MouseMinigameModal({
             lookTargetY: cat.targetY,
             headTilt: 0,
             jumpTilt: 0,
+            equippedOutfits: propsRef.current.equippedOutfits,
           }),
       });
       drawables.sort((a, b) => a.y - b.y);

@@ -1,4 +1,4 @@
-import { Coins, Droplets, Heart, RotateCcw, Sparkles, Utensils, Volume2, VolumeX, Zap } from 'lucide-react';
+import { Coins, Droplets, Heart, Sparkles, Store, Utensils, Volume2, VolumeX, Zap } from 'lucide-react';
 import { PWAInstallButton } from './PWAInstallButton';
 import {
   ASSETS,
@@ -18,7 +18,7 @@ interface TopHudProps {
   coins: number;
   muted: boolean;
   onToggleMute: () => void;
-  onRequestReset: () => void;
+  onOpenShop: () => void;
 }
 
 export function TopHud({
@@ -32,7 +32,7 @@ export function TopHud({
   coins,
   muted,
   onToggleMute,
-  onRequestReset,
+  onOpenShop,
 }: TopHudProps) {
   const xpNeeded = getXpNeededForLevel(level);
   const xpPercent = Math.min(100, Math.round((xp / xpNeeded) * 100));
@@ -134,7 +134,7 @@ export function TopHud({
         />
       </div>
 
-      {/* Right: Install, Sound & Reset Controls */}
+      {/* Right: Install, Sound & Tienda (replaces Reset to prevent accidental resets) */}
       <div className="flex items-center gap-1 lg:gap-1.5 pointer-events-auto shrink-0">
         <PWAInstallButton />
         <button
@@ -152,12 +152,13 @@ export function TopHud({
         </button>
         <button
           type="button"
-          onClick={onRequestReset}
-          className="watercolor-btn w-7 h-7 lg:w-9 lg:h-9 rounded-full flex items-center justify-center text-[#7d5e48] cursor-pointer touch-none"
-          aria-label="Reiniciar partida"
-          title="Reiniciar"
+          onClick={onOpenShop}
+          className="inline-flex items-center justify-center gap-1 h-7 lg:h-9 px-2 lg:px-3 rounded-full bg-[#f8d7e4] hover:bg-[#f3c3d6] border-[1.5px] border-[#c96f93]/55 text-[#7a3f5c] font-display font-bold text-[9.5px] lg:text-xs shadow-[0_3px_10px_rgba(166,78,118,0.2)] active:scale-95 transition-all cursor-pointer touch-none whitespace-nowrap"
+          aria-label="Abrir Tienda"
+          title="Tienda: Comida y Ropa"
         >
-          <RotateCcw className="w-3.5 h-3.5 lg:w-4 lg:h-4" strokeWidth={2.2} />
+          <Store className="w-3.5 h-3.5 lg:w-4 lg:h-4 text-[#b95781] shrink-0" strokeWidth={2.4} />
+          <span>Tienda</span>
         </button>
       </div>
     </header>

@@ -21,11 +21,13 @@ import { FridgeDrawer } from './components/FridgeDrawer';
 import { GrowthModal } from './components/GrowthModal';
 import { MouseMinigameModal } from './components/MouseMinigameModal';
 import { PetCanvas, type PetCanvasHandle } from './components/PetCanvas';
+import { ShopModal, type ShopSection } from './components/ShopModal';
 import { TopHud } from './components/TopHud';
 import { soundEngine } from './game/audio';
 import {
   ASSETS,
-  DEFAULT_SAVE,
+  COOKING_INGREDIENTS,
+  FOOD_ITEMS,
   STAGE_ADOLESCENT_LEVEL,
   STAGE_ADULT_LEVEL,
   XP_REWARDS,
@@ -35,7 +37,10 @@ import {
   getXpNeededForLevel,
   loadSaveData,
   persistSaveData,
+  type CookingIngredientId,
+  type FoodId,
   type FoodItem,
+  type OutfitItem,
   type PetSaveData,
   type RoomId,
 } from './game/types';
@@ -49,11 +54,16 @@ export default function App() {
   const [fridgeOpen, setFridgeOpen] = useState(false);
   const [cookingOpen, setCookingOpen] = useState(false);
   const [minigameOpen, setMinigameOpen] = useState(false);
+  const [shopOpen, setShopOpen] = useState(false);
+  const [shopSection, setShopSection] = useState<ShopSection>('hub');
   const [controlsOpen, setControlsOpen] = useState(true);
   const [growthModalStage, setGrowthModalStage] = useState<2 | 3 | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [showResetConfirm, setShowResetConfirm] = useState(false);
   const toastTimerRef = useRef<number | null>(null);
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  const fridgeInventoryRef = useRef(save.fridgeInventory);
+  fridgeInventoryRef.current = save.fridgeInventory;
 
   const showToast = useCallback((msg: string, duration = 4200) => {
     setToastMessage(msg);
@@ -337,18 +347,172 @@ export default function App() {
     [handleStatDelta, showToast],
   );
 
-  const handleConfirmReset = () => {
+  const openShop = useCallback((section: ShopSection = 'hub') => {
     soundEngine.unlock();
     soundEngine.playSoftClick();
-    setShowResetConfirm(false);
     setFridgeOpen(false);
     setCookingOpen(false);
-    setMinigameOpen(false);
-    soundEngine.setMusicMode('home');
-    setGrowthModalStage(null);
-    setToastMessage(null);
-    setSave({ ...DEFAULT_SAVE, hasSeenIntro: true, muted: save.muted, lastSavedAt: Date.now() });
-  };
+    setShopSection(section);
+    setShopOpen(true);
+  }, []);
+
+  const feedFromFridge = useCallback(
+    (food: FoodItem, x?: number, y?: number) => {
+      const currentQty = fridgeInventoryRef.current[food.id] ?? 0;
+      if (currentQty <= 0) {
+        soundEngine.playSoftClick();
+        showToast(`¡Sin ${food.name}! Cómpralo en el Mercado`, 3000);
+        setFridgeOpen(false);
+        setCookingOpen(false);
+        setShopSection('food');
+        setShopOpen(true);
+        return;
+      }
+      fridgeInventoryRef.current = {
+        ...fridgeInventoryRef.current,
+        [food.id]: currentQty - 1,
+      };
+      setSave((prev) => ({
+        ...prev,
+        fridgeInventory: {
+          ...prev.fridgeInventory,
+          [food.id]: Math.max(0, (prev.fridgeInventory[food.id] ?? 0) - 1),
+        },
+      }));
+      canvasRef.current?.feedFood(food, x, y);
+      setFridgeOpen(false);
+    },
+    [showToast],
+  );
+
+  const handleBuyFood = useCallback(
+    (id: FoodId) => {
+      const item = FOOD_ITEMS.find((f) => f.id === id);
+      if (!item) return;
+      soundEngine.unlock();
+      if (saveRef.current.coins < item.price) {
+        soundEngine.playSoftClick();
+        showToast('Te faltan monedas · ¡Juega Ratones!', 2600);
+        return;
+      }
+      soundEngine.playMouseCatch();
+      setSave((prev) => {
+        if (prev.coins < item.price) return prev;
+        return {
+          ...prev,
+          coins: prev.coins - item.price,
+          fridgeInventory: {
+            ...prev.fridgeInventory,
+            [id]: (prev.fridgeInventory[id] ?? 0) + 1,
+          },
+        };
+      });
+      showToast(`Compraste ${item.name} (+1)`, 1800);
+    },
+    [showToast],
+  );
+
+  const handleBuyIngredient = useCallback(
+    (id: CookingIngredientId) => {
+      const item = COOKING_INGREDIENTS.find((i) => i.id === id);
+      if (!item) return;
+      soundEngine.unlock();
+      if (saveRef.current.coins < item.price) {
+        soundEngine.playSoftClick();
+        showToast('Te faltan monedas · ¡Juega Ratones!', 2600);
+        return;
+      }
+      soundEngine.playMouseCatch();
+      setSave((prev) => {
+        if (prev.coins < item.price) return prev;
+        return {
+          ...prev,
+          coins: prev.coins - item.price,
+          cookingInventory: {
+            ...prev.cookingInventory,
+            [id]: (prev.cookingInventory[id] ?? 0) + 1,
+          },
+        };
+      });
+      showToast(`Compraste ${item.name} (+1)`, 1800);
+    },
+    [showToast],
+  );
+
+  const handleConsumeIngredient = useCallback((id: CookingIngredientId) => {
+    setSave((prev) => ({
+      ...prev,
+      cookingInventory: {
+        ...prev.cookingInventory,
+        [id]: Math.max(0, (prev.cookingInventory[id] ?? 0) - 1),
+      },
+    }));
+  }, []);
+
+  const handleCraftIngredient = useCallback(
+    (id: CookingIngredientId, silent = false) => {
+      setSave((prev) => ({
+        ...prev,
+        cookingInventory: {
+          ...prev.cookingInventory,
+          [id]: (prev.cookingInventory[id] ?? 0) + 1,
+        },
+      }));
+      if (!silent) {
+        const def = COOKING_INGREDIENTS.find((i) => i.id === id);
+        if (def) {
+          showToast(`¡Preparaste +1 ${def.name}! Úsala con Pollo, Pescado o Carne`, 3600);
+        }
+      }
+    },
+    [showToast],
+  );
+
+  const handleBuyOutfit = useCallback(
+    (item: OutfitItem) => {
+      soundEngine.unlock();
+      if (saveRef.current.ownedOutfits.includes(item.id)) return;
+      if (saveRef.current.coins < item.price) {
+        soundEngine.playSoftClick();
+        showToast('Te faltan monedas · ¡Juega Ratones!', 2600);
+        return;
+      }
+      soundEngine.playGrowthFanfare();
+      setSave((prev) => {
+        if (prev.ownedOutfits.includes(item.id) || prev.coins < item.price) return prev;
+        return {
+          ...prev,
+          coins: prev.coins - item.price,
+          ownedOutfits: [...prev.ownedOutfits, item.id],
+          equippedOutfits: {
+            ...prev.equippedOutfits,
+            [item.slot]: item.id,
+          },
+        };
+      });
+      showToast(`¡Compraste y pusiste ${item.name}!`, 2800);
+    },
+    [showToast],
+  );
+
+  const handleToggleEquipOutfit = useCallback((item: OutfitItem) => {
+    soundEngine.unlock();
+    soundEngine.playSoftClick();
+    setSave((prev) => {
+      if (!prev.ownedOutfits.includes(item.id)) return prev;
+      const isEquipped = prev.equippedOutfits[item.slot] === item.id;
+      const nextEquipped = { ...prev.equippedOutfits };
+      if (isEquipped) {
+        delete nextEquipped[item.slot];
+      } else {
+        nextEquipped[item.slot] = item.id;
+      }
+      return {
+        ...prev,
+        equippedOutfits: nextEquipped,
+      };
+    });
+  }, []);
 
   // Global pointer tracking for dragging food from the open Fridge onto Miel!
   const draggingFoodRef = useRef(draggingFood);
@@ -378,8 +542,7 @@ export default function App() {
         }, 140);
         const logical = canvasRef.current?.clientToLogical(e.clientX, e.clientY);
         if (logical && logical.x > 290) {
-          canvasRef.current?.feedFood(current.food, logical.x, logical.y);
-          setFridgeOpen(false);
+          feedFromFridge(current.food, logical.x, logical.y);
         }
       }
     };
@@ -392,7 +555,7 @@ export default function App() {
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
     };
-  }, [Boolean(draggingFood)]);
+  }, [Boolean(draggingFood), feedFromFridge]);
 
   // Continuous visual growth ratio (0 = newborn Bebé, 0.5 = Adolescente, 1 = full Adulto)
   const currentXp = saveCurrentXp(save);
@@ -412,6 +575,7 @@ export default function App() {
           bowlWater={save.bowlWater}
           bowlDirty={save.bowlDirty}
           energy={save.energy}
+          equippedOutfits={save.equippedOutfits}
           draggingFood={draggingFood && draggingFood.moved ? draggingFood : null}
           onToggleTv={handleToggleTv}
           onOpenFridge={() => setFridgeOpen(true)}
@@ -420,7 +584,7 @@ export default function App() {
             setCookingOpen(true);
           }}
           onStatDelta={handleStatDelta}
-          onFoodDropped={(food) => canvasRef.current?.feedFood(food)}
+          onFoodDropped={(food) => feedFromFridge(food)}
         />
 
         {/* Top Spanish HUD */}
@@ -435,7 +599,7 @@ export default function App() {
           coins={save.coins}
           muted={save.muted}
           onToggleMute={handleToggleMute}
-          onRequestReset={() => setShowResetConfirm(true)}
+          onOpenShop={() => openShop('hub')}
         />
 
         {/* Left / Right Smooth Room Navigation Arrows */}
@@ -466,11 +630,12 @@ export default function App() {
         <FridgeDrawer
           open={fridgeOpen && save.room === 'kitchen'}
           stage={save.stage}
+          inventory={save.fridgeInventory}
           onClose={() => setFridgeOpen(false)}
+          onOpenMarket={() => openShop('food')}
           onPickFood={(food) => {
             if (justDraggedRef.current) return;
-            canvasRef.current?.feedFood(food);
-            setFridgeOpen(false);
+            feedFromFridge(food);
           }}
           onStartDragFood={(food, clientX, clientY) => {
             soundEngine.unlock();
@@ -562,7 +727,7 @@ export default function App() {
               </button>
             </div>
 
-            {/* Minigame Launcher Button (Ratones) */}
+            {/* Minigame Launcher Button (Ratones) — Tienda now sits prominently in the top bar */}
             <button
               type="button"
               onClick={() => {
@@ -571,6 +736,7 @@ export default function App() {
                 soundEngine.setMusicMode('minigame');
                 setFridgeOpen(false);
                 setCookingOpen(false);
+                setShopOpen(false);
                 setMinigameOpen(true);
               }}
               className="pointer-events-auto inline-flex items-center gap-0.5 lg:gap-1 px-2 lg:px-3.5 py-1 lg:py-2 rounded-full font-display font-semibold text-[9.5px] sm:text-[10.5px] lg:text-sm text-[#6b461f] bg-[#fbe3a6]/95 hover:bg-[#f7d887] border-[1.5px] border-[#d39c44]/40 shadow-[0_3px_10px_rgba(166,112,32,0.18)] active:scale-95 transition-all whitespace-nowrap shrink-0 cursor-pointer touch-none"
@@ -728,8 +894,30 @@ export default function App() {
         <CookingModal
           open={cookingOpen && save.room === 'kitchen'}
           stage={save.stage}
+          inventory={save.cookingInventory}
+          onConsumeIngredient={handleConsumeIngredient}
+          onCraftIngredient={handleCraftIngredient}
+          onOpenMarket={() => openShop('food')}
           onClose={() => setCookingOpen(false)}
           onCompleteTasting={handleCompleteCooking}
+        />
+
+        {/* Shop Modal (Comida -> Mercado, Ropa -> Boutique) */}
+        <ShopModal
+          open={shopOpen}
+          initialSection={shopSection}
+          coins={save.coins}
+          stage={save.stage}
+          growthRatio={growthRatio}
+          fridgeInventory={save.fridgeInventory}
+          cookingInventory={save.cookingInventory}
+          ownedOutfits={save.ownedOutfits}
+          equippedOutfits={save.equippedOutfits}
+          onClose={() => setShopOpen(false)}
+          onBuyFood={handleBuyFood}
+          onBuyIngredient={handleBuyIngredient}
+          onBuyOutfit={handleBuyOutfit}
+          onToggleEquipOutfit={handleToggleEquipOutfit}
         />
 
         {/* Mouse-Catching Minigame (1 minute, 50 pts = 5 monedas) */}
@@ -739,6 +927,7 @@ export default function App() {
             growthRatio={growthRatio}
             bestScore={save.bestMouseScore}
             tvOn={save.tvOn}
+            equippedOutfits={save.equippedOutfits}
             onClose={() => {
               soundEngine.setMusicMode('home');
               setMinigameOpen(false);
@@ -765,36 +954,6 @@ export default function App() {
           targetStage={growthModalStage ?? 2}
           onContinue={() => setGrowthModalStage(null)}
         />
-
-        {/* Reset Confirmation Modal */}
-        {showResetConfirm && (
-          <div className="absolute inset-0 z-50 flex items-center justify-center p-4 bg-[#4d3728]/35 backdrop-blur-[3px]">
-            <div className="animate-pop-in watercolor-panel max-w-[360px] w-full rounded-[28px] p-5 text-center">
-              <h2 className="font-display font-bold text-lg sm:text-xl text-[#5a4232]">
-                ¿Empezar de nuevo?
-              </h2>
-              <p className="text-xs sm:text-sm font-semibold text-[#7b5d47] mt-1.5 leading-relaxed">
-                Volverás a cuidar a Miel desde gatito bebé y se reiniciará su progreso guardado.
-              </p>
-              <div className="mt-4 flex items-center justify-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setShowResetConfirm(false)}
-                  className="watercolor-btn px-5 py-2 rounded-full font-display font-semibold text-xs sm:text-sm text-[#6b4f3a] cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="button"
-                  onClick={handleConfirmReset}
-                  className="px-5 py-2 rounded-full font-display font-semibold text-xs sm:text-sm text-white bg-[#de8268] hover:bg-[#d27257] shadow-sm active:scale-95 transition-all cursor-pointer"
-                >
-                  Reiniciar
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
       </div>
     </main>
   );
